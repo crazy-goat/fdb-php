@@ -12,13 +12,14 @@ if [[ -f .env.worktree ]]; then
   set +a
   export COMPOSE_ENV_FILES="$PWD/.env.worktree"
 else
-  unset COMPOSE_ENV_FILES
+  echo "COMPOSE_ENV_FILES is missing (.env.worktree not found); refusing to stop the worktree stack." >&2
+  exit 1
 fi
 
-if [[ -z "${COMPOSE_PROJECT_NAME:-}" ]]; then
-  echo "COMPOSE_PROJECT_NAME is empty (no .env.worktree); refusing to stop the stacks of another checkout." >&2
+if ! docker compose config >/dev/null; then
+  echo "docker compose config failed; refusing to stop the worktree stack." >&2
   exit 1
 fi
 
 echo "docker compose down: ."
-docker compose down -v --remove-orphans || true
+docker compose down -v --remove-orphans

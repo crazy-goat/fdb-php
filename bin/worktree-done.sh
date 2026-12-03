@@ -37,19 +37,33 @@ branch="$(git -C "$dir" rev-parse --abbrev-ref HEAD)"
 
 if [[ -f "$dir/.env.worktree" ]]; then
   (
-    cd "$dir"
+    cd "$dir" || exit 1
+    # Compose reads only the listed files: the committed .env (container ports)
+    # first, then .env.worktree (host ports, project name).
+    env_files="$PWD/.env.worktree"
+    if [[ -f .env ]]; then
+      set -a
+      # shellcheck disable=SC1091
+      . ./.env
+      set +a
+      env_files="$PWD/.env,$env_files"
+    fi
     set -a
     # shellcheck disable=SC1091
     . ./.env.worktree
     set +a
-    export COMPOSE_ENV_FILES=.env.worktree
-    if [[ -x bin/worktree-teardown.sh ]]; then bin/worktree-teardown.sh; fi
+    export COMPOSE_ENV_FILES="$env_files"
+    # set -e does not apply inside a subshell on the left of ||, so exit explicitly.
+    if [[ -x bin/worktree-teardown.sh ]]; then bin/worktree-teardown.sh || exit 1; fi
     for f in docker-compose*.y*ml compose*.y*ml */docker-compose*.y*ml; do
       if [[ -f "$f" ]]; then
-        docker compose -f "$f" down -v --remove-orphans 2>/dev/null || true
+        docker compose -f "$f" down -v --remove-orphans || exit 1
       fi
     done
-  )
+  ) || {
+    echo "Could not stop the Docker stack of $dir; the worktree is kept. Stop it by hand and rerun." >&2
+    exit 1
+  }
 fi
 
 git -C "$root" worktree remove --force "$dir"
