@@ -16,7 +16,7 @@
         "friendsofphp/php-cs-fixer": "^3.95",
         "phpstan/phpstan": "2.4.0",
         "phpunit/phpunit": "^11.0",
-        "rector/rector": "2.6.7"
+        "rector/rector": "2.9.4"
     },
     "suggest": {
         "ext-ffi": "Required for the native FoundationDB client bindings",
