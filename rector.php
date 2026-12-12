@@ -27,7 +27,6 @@ return RectorConfig::configure()
         SetList::CODE_QUALITY,
         SetList::TYPE_DECLARATION,
         SetList::PRIVATIZATION,
-        SetList::EARLY_RETURN,
     ])
     ->withSkip([
         RemoveUnusedPromotedPropertyRector::class,
