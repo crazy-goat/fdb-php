@@ -19,6 +19,28 @@
   scratch stub `vendor/` tree with stub lint tools: removing any of the
   four preflight entries now fails CI at the guard instead of passing
   unnoticed. Each removal was mutation-checked.
+- [#172] The compose FDB healthchecks no longer pass on an empty trace log or
+  a blob-manager crash loop other than `backup_invalid_url`: each per-service
+  check now requires a trace file, a live `fdbserver`, and no fatal
+  `BlobManagerDied` (except the benign `worker_removed`) in the newest trace,
+  and the `fdb-config` check also fails closed when `status json` reports
+  `blob_worker_missing` (a failed status call fails the check too). Zero TPS
+  without that flag is not grepped; triage it with a separate
+  `fdbcli --exec 'status json'` read.
+- [#177] `RebootWorkerTest` finds the storage address from live cluster
+  status via the admin API; the dead client-status branch, the unbounded
+  `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
+  fallbacks are gone (also from `ci.yml`). A missing storage process now
+  fails with a clear precondition message before any reboot.
+- [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
+  blob-range metadata with system-immediate priority before the trait setUp
+  (whose normal-priority `clearAll()` would stall on a throttled cluster),
+  so an interrupted run recovers; cleanup failures are logged to STDERR and
+  the `\xff\x02/blobRange/` range is asserted empty after every clear. This
+  corrects the #160 entry: the clear removes the whole range, not only the
+  metadata the test creates (safe only on the dedicated compose cluster).
+  The blob manager vs blob workers wording is corrected in
+  `docs/blob-granules.md`.
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")
