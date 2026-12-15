@@ -15,6 +15,12 @@
   `set -euo pipefail`. A wrong checksum aborts the job without installing.
 
 ### Fixed
+- [#178] `DatabaseCleanupTrait` bounds the per-test cleanup: a 1-second-
+  timeout availability probe (30 s max) runs before the clear, and the
+  clear itself uses a 5-second transaction timeout with one retry outside
+  the unbounded `transact()` loop. A recovering cluster now fails the test
+  fast with a clear message instead of hanging the suite; the healthy path
+  is unchanged.
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")
