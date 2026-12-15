@@ -62,6 +62,12 @@
   (no such file) stayed green.
 
 ### Changed
+- [#173] `docker/fdb/start-fdb.sh` now validates the `hostname -i` public
+  address (empty or multiple addresses fail with a clear message), creates
+  the directory of a custom `FDB_BG_URL=file:///...` path and rejects other
+  URLs, documents that host networking is unsupported, and the
+  `silently ignored` wording is corrected to `ignored with a warning` in
+  the script and `docs/blob-granules.md`.
 - [#191] `composer.json` now states that `ext-ffi` is required for the native
   FoundationDB client bindings, while the pure-PHP Tuple and Subspace subset
   works without the extension. `ext-ffi` therefore stays a suggestion with a
