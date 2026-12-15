@@ -227,9 +227,14 @@ services:
     # the whole-sentence availability match, status json must not report
     # blob_worker_missing (blob ranges on a cluster with no blob worker).
     # status minimal alone still prints the available sentence for that
-    # degraded state, so grep the json flag directly.
+    # degraded state, so grep the json flag directly. The json output is
+    # captured and must be non-empty: a failed or timed-out fdbcli call
+    # fails the check instead of silently skipping the flag test.
+    # Zero TPS without blob_worker_missing is not grepped here; check it
+    # with a separate `fdbcli --exec 'status json'` read of the
+    # transactions-per-second values when triaging a throttled cluster.
     healthcheck:
-      test: ["CMD-SHELL", "test -f /var/fdb/tenant-mode-configured && timeout 3 fdbcli --exec 'status minimal' 2>/dev/null | grep -qxF 'The database is available.' && ! timeout 3 fdbcli --exec 'status json' 2>/dev/null | grep -qE '\"blob_worker_missing\": *true'"]
+      test: ["CMD-SHELL", "test -f /var/fdb/tenant-mode-configured && timeout 3 fdbcli --exec 'status minimal' 2>/dev/null | grep -qxF 'The database is available.' && json=$$(timeout 5 fdbcli --exec 'status json' 2>/dev/null) && [ -n \"$$json\" ] && ! printf '%s' \"$$json\" | grep -qE '\"blob_worker_missing\": *true'"]
       interval: 5s
       timeout: 10s
       retries: 24

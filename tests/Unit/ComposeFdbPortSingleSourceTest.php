@@ -185,9 +185,14 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
             'only the last BlobManagerDied event counts; worker_removed is benign',
         );
         self::assertStringContainsString(
-            'blob_worker_missing',
+            'json=$$(timeout 5',
             $compose,
-            'the fdb-config healthcheck must fail on blob_worker_missing',
+            'the fdb-config check must capture status json (fail closed, issue #172)',
+        );
+        self::assertStringContainsString(
+            '\"blob_worker_missing\": *true',
+            $compose,
+            'the fdb-config healthcheck must grep the blob_worker_missing flag',
         );
     }
 
@@ -219,6 +224,26 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
             $rendered,
             'Compose config keeps the $$ escape; the container receives a single $',
         );
+
+        $configService = $this->service($config, 'fdb-config');
+        $configHealthcheck = $configService['healthcheck'] ?? null;
+        self::assertIsArray($configHealthcheck);
+        $configTest = $configHealthcheck['test'] ?? null;
+        self::assertIsArray($configTest, 'fdb-config must define a healthcheck test');
+        $configParts = [];
+        foreach ($configTest as $part) {
+            self::assertIsString($part);
+            $configParts[] = $part;
+        }
+        $renderedConfig = implode("\n", $configParts);
+
+        self::assertStringContainsString('status json', $renderedConfig);
+        self::assertStringContainsString(
+            'json=$$(timeout 5',
+            $renderedConfig,
+            'the status json output must be captured so a failed call fails closed',
+        );
+        self::assertStringContainsString('blob_worker_missing', $renderedConfig);
     }
 
     #[Test]

@@ -7,10 +7,10 @@
   a blob-manager crash loop other than `backup_invalid_url`: each per-service
   check now requires a trace file, a live `fdbserver`, and no fatal
   `BlobManagerDied` (except the benign `worker_removed`) in the newest trace,
-  and the `fdb-config` check also fails when `status json` reports
-  `blob_worker_missing`.
-
-### Fixed
+  and the `fdb-config` check also fails closed when `status json` reports
+  `blob_worker_missing` (a failed status call fails the check too). Zero TPS
+  without that flag is not grepped; triage it with a separate
+  `fdbcli --exec 'status json'` read.
 - [#192] The Unit suite now passes on a PHP build without `ext-gmp`: the
   GMP-dependent tuple cases (PHP_INT_MIN round-trip and data set, the
   PHP_INT_MIN comparison, and the whole boundary-integer class) skip with a
