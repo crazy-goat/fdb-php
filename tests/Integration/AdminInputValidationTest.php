@@ -39,13 +39,17 @@ use PHPUnit\Framework\TestCase;
  */
 final class AdminInputValidationTest extends TestCase
 {
-    use DatabaseCleanupTrait;
+    use DatabaseCleanupTrait {
+        setUp as traitSetUp;
+    }
 
     private AdminClient $admin;
 
     protected function setUp(): void
     {
-        parent::setUp();
+        // parent::setUp() would reach the empty TestCase hook, not the
+        // trait cleanup, so call the aliased trait setUp explicitly (#178).
+        $this->traitSetUp();
         $this->admin = $this->getDatabase()->admin();
     }
 
