@@ -16,9 +16,9 @@
 
 ### Fixed
 - [#205] `LintPreflightExecutionTest` executes `bin/lint.sh` against a
-  scratch stub `vendor/` tree: a missing `rector` binary now fails CI at
-  the preflight guard instead of passing unnoticed. Removing a binary
-  from the preflight list was mutation-checked.
+  scratch stub `vendor/` tree with stub lint tools: removing any of the
+  four preflight entries now fails CI at the guard instead of passing
+  unnoticed. Each removal was mutation-checked.
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")
