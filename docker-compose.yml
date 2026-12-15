@@ -15,8 +15,14 @@ x-fdb-environment: &fdb-environment
   FDB_CLUSTER_FILE_CONTENTS: *fdb-cluster-file
 x-fdb-entrypoint: &fdb-entrypoint ["/usr/bin/tini", "-g", "--", "/bin/bash", "/usr/local/bin/start-fdb.sh"]
 x-fdb-restart: &fdb-restart unless-stopped
+# Per-service health (issue #172): healthy only when a trace file exists, an
+# fdbserver process is live (/proc scan; the image has no pgrep requirement),
+# and the newest trace file's last BlobManagerDied event is absent or the
+# benign worker_removed. Checking only the last event of the newest file
+# avoids latching on an old crash line; start-fdb.sh truncates the logs on
+# every container start. CMD-SHELL runs /bin/sh, so keep this POSIX.
 x-fdb-healthcheck: &fdb-healthcheck
-  test: ["CMD-SHELL", "! grep -q 'Error=\"backup_invalid_url\"' /var/fdb/logs/*.xml 2>/dev/null"]
+  test: ["CMD-SHELL", "c=$$(ls -t /var/fdb/logs/*.xml 2>/dev/null | head -n 1); [ -n \"$$c\" ] || exit 1; ok=0; for d in /proc/[0-9]*; do if [ \"$$(cat \"$$d/comm\" 2>/dev/null)\" = \"fdbserver\" ]; then ok=1; break; fi; done; [ $$ok -eq 1 ] || exit 1; last=$$(grep 'BlobManagerDied' \"$$c\" 2>/dev/null | tail -n 1); [ -z \"$$last\" ] || printf '%s' \"$$last\" | grep -q 'Error=\"worker_removed\"'"]
   interval: 10s
   timeout: 3s
   retries: 3
@@ -248,12 +254,22 @@ services:
 
         fdbcli --exec "status"
         exec tail -f /dev/null
+    # Cluster-level view (issue #172): besides the tenant-mode sentinel and
+    # the whole-sentence availability match, status json must not report
+    # blob_worker_missing (blob ranges on a cluster with no blob worker).
+    # status minimal alone still prints the available sentence for that
+    # degraded state, so grep the json flag directly. The json output is
+    # captured and must be non-empty: a failed or timed-out fdbcli call
+    # fails the check instead of silently skipping the flag test.
+    # Zero TPS without blob_worker_missing is not grepped here; check it
+    # with a separate `fdbcli --exec 'status json'` read of the
+    # transactions-per-second values when triaging a throttled cluster.
     healthcheck:
       # -qxF with the trailing period: a degraded cluster ("...available, but
       # has issues") must not pass as healthy (issue #171).
-      test: ["CMD-SHELL", "test -f /var/fdb/tenant-mode-configured && timeout 4 fdbcli --exec 'status minimal' 2>/dev/null | grep -qxF 'The database is available.'"]
+      test: ["CMD-SHELL", "test -f /var/fdb/tenant-mode-configured && timeout 3 fdbcli --exec 'status minimal' 2>/dev/null | grep -qxF 'The database is available.' && json=$$(timeout 5 fdbcli --exec 'status json' 2>/dev/null) && [ -n \"$$json\" ] && ! printf '%s' \"$$json\" | grep -qE '\"blob_worker_missing\": *true'"]
       interval: 5s
-      timeout: 5s
+      timeout: 10s
       retries: 24
       start_period: 10s
 

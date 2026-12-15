@@ -310,6 +310,93 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
     }
 
     #[Test]
+    public function fdbHealthchecksRequireTraceLiveProcessAndNoFatalBlobManagerDied(): void
+    {
+        $compose = $this->repoFile('docker-compose.yml');
+
+        self::assertStringContainsString(
+            'c=$$(ls -t /var/fdb/logs/*.xml',
+            $compose,
+            'the per-service healthcheck must require a trace file (issue #172)',
+        );
+        self::assertStringContainsString(
+            '$$d/comm',
+            $compose,
+            'the liveness scan must read comm files under /proc with Compose escaping',
+        );
+        self::assertStringContainsString(
+            '= \"fdbserver\"',
+            $compose,
+            'the service is healthy only while an fdbserver process is live',
+        );
+        self::assertStringContainsString(
+            'tail -n 1); [ -z \"$$last\" ] || printf \'%s\' \"$$last\" | grep -q \'Error=\"worker_removed\"\'',
+            $compose,
+            'only the last BlobManagerDied event counts; worker_removed is benign',
+        );
+        self::assertStringContainsString(
+            'json=$$(timeout 5',
+            $compose,
+            'the fdb-config check must capture status json (fail closed, issue #172)',
+        );
+        self::assertStringContainsString(
+            '\"blob_worker_missing\": *true',
+            $compose,
+            'the fdb-config healthcheck must grep the blob_worker_missing flag',
+        );
+    }
+
+    #[Test]
+    public function renderedFdbHealthcheckKeepsTheTraceGuard(): void
+    {
+        $this->requireDockerCompose();
+        $config = $this->composeConfig([]);
+        $service = $this->service($config, 'fdb-server-1');
+        $healthcheck = $service['healthcheck'] ?? null;
+        self::assertIsArray($healthcheck);
+        $test = $healthcheck['test'] ?? null;
+        self::assertIsArray($test, 'fdb-server-1 must define a healthcheck test');
+        $parts = [];
+        foreach ($test as $part) {
+            self::assertIsString($part);
+            $parts[] = $part;
+        }
+        $rendered = implode("\n", $parts);
+
+        self::assertStringContainsString('BlobManagerDied', $rendered);
+        self::assertStringNotContainsString(
+            'backup_invalid_url',
+            $rendered,
+            'the old single-string grep is gone (issue #172)',
+        );
+        self::assertStringContainsString(
+            'c=$$(ls -t',
+            $rendered,
+            'Compose config keeps the $$ escape; the container receives a single $',
+        );
+
+        $configService = $this->service($config, 'fdb-config');
+        $configHealthcheck = $configService['healthcheck'] ?? null;
+        self::assertIsArray($configHealthcheck);
+        $configTest = $configHealthcheck['test'] ?? null;
+        self::assertIsArray($configTest, 'fdb-config must define a healthcheck test');
+        $configParts = [];
+        foreach ($configTest as $part) {
+            self::assertIsString($part);
+            $configParts[] = $part;
+        }
+        $renderedConfig = implode("\n", $configParts);
+
+        self::assertStringContainsString('status json', $renderedConfig);
+        self::assertStringContainsString(
+            'json=$$(timeout 5',
+            $renderedConfig,
+            'the status json output must be captured so a failed call fails closed',
+        );
+        self::assertStringContainsString('blob_worker_missing', $renderedConfig);
+    }
+
+    #[Test]
     public function coordinatorStringIsBuiltFromContainerPortVariables(): void
     {
         self::assertStringContainsString(
