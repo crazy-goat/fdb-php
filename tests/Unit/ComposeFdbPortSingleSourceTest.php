@@ -160,6 +160,51 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
     }
 
     #[Test]
+    public function phpEntrypointFailsLoudlyWhenTheClusterFileIsNotWritable(): void
+    {
+        $compose = $this->repoFile('docker-compose.yml');
+
+        self::assertStringContainsString(
+            "if ! printf '%s' \"\$\$FDB_CLUSTER_FILE_CONTENTS\" > /app/fdb.cluster; then",
+            $compose,
+            'the php entrypoint must check the cluster-file write (issue #184)',
+        );
+        self::assertStringContainsString(
+            'uid $$(id -u):gid $$(id -g)',
+            $compose,
+            'the diagnostic line must escape the id substitutions for Compose ($$)',
+        );
+        self::assertStringContainsString('cannot write /app/fdb.cluster', $compose);
+        self::assertStringContainsString('exit 1', $compose);
+    }
+
+    #[Test]
+    public function renderedPhpEntrypointKeepsTheIdSubstitutions(): void
+    {
+        $this->requireDockerCompose();
+        $config = $this->composeConfig([]);
+        $entrypoint = $this->service($config, 'php')['entrypoint'] ?? null;
+        self::assertIsArray($entrypoint, 'the php service must define an entrypoint');
+        $parts = [];
+        foreach ($entrypoint as $part) {
+            self::assertIsString($part);
+            $parts[] = $part;
+        }
+        $rendered = implode("\n", $parts);
+
+        self::assertStringContainsString(
+            '$(id -u)',
+            $rendered,
+            'Compose must render $$(id -u) as $(id -u) for the container shell',
+        );
+        self::assertStringNotContainsString(
+            'uid (id -u)',
+            $rendered,
+            'an unescaped $(id -u) would be consumed by Compose interpolation',
+        );
+    }
+
+    #[Test]
     public function coordinatorStringIsBuiltFromContainerPortVariables(): void
     {
         self::assertStringContainsString(

@@ -7,8 +7,6 @@
   `HOST_UID`/`HOST_GID` when it cannot write `/app/fdb.cluster`, instead of
   starting a container without a cluster file when the service UID/GID does
   not match the bind-mount owner.
-
-### Fixed
 - [#200] `ComposeFdbPortSingleSourceTest` hides `.env.worktree` for the duration
   of its runs, so the host-cluster tests also pass inside a worktree created by
   `bin/worktree.sh`. The random host ports written there previously leaked into
