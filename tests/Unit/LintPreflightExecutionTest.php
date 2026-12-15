@@ -105,9 +105,6 @@ final class LintPreflightExecutionTest extends TestCase
     private function runLintScript(int $timeoutSeconds): array
     {
         $env = getenv();
-        if (!is_array($env)) {
-            $env = [];
-        }
         $env['PATH'] = $this->scratchDir . '/stubbin' . PATH_SEPARATOR . ($env['PATH'] ?? '');
 
         $descriptors = [
