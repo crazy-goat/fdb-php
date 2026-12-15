@@ -65,10 +65,10 @@ final class WorktreePortConfigurationTest extends TestCase
         $ci = $this->repoFile('.github/workflows/ci.yml');
 
         self::assertStringContainsString('bin/host-cluster-file.sh > fdb.cluster', $ci);
-        self::assertStringContainsString('FDB_REBOOT_TEST_IP=${SERVER1_IP}:${FDB_SERVER_1_CONTAINER_PORT}', $ci);
+        // The reboot test reads the storage address from live cluster
+        // status (#177); no CI-exported address may come back.
+        self::assertStringNotContainsString('FDB_REBOOT_TEST_IP', $ci);
         self::assertStringNotContainsString('127.0.0.1:4500,127.0.0.1:4501,127.0.0.1:4502', $ci);
-        self::assertStringNotContainsString('SERVER1_IP}:4510', $ci);
-        self::assertStringContainsString('FDB_REBOOT_TEST_IP=172.18.0.5:${FDB_SERVER_1_CONTAINER_PORT}', $ci);
         self::assertStringNotContainsString('172.18.0.5:4510', $ci);
     }
 
