@@ -98,6 +98,9 @@ final class LintPreflightExecutionTest extends TestCase
             \RecursiveIteratorIterator::CHILD_FIRST,
         );
         foreach ($items as $item) {
+            if (!$item instanceof \SplFileInfo) {
+                continue;
+            }
             $path = $item->getPathname();
             if ($item->isDir()) {
                 rmdir($path);
