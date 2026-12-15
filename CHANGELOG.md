@@ -23,6 +23,11 @@
   `blob_worker_missing` (a failed status call fails the check too). Zero TPS
   without that flag is not grepped; triage it with a separate
   `fdbcli --exec 'status json'` read.
+- [#177] `RebootWorkerTest` finds the storage address from live cluster
+  status via the admin API; the dead client-status branch, the unbounded
+  `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
+  fallbacks are gone (also from `ci.yml`). A missing storage process now
+  fails with a clear precondition message before any reboot.
 - [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
   blob-range metadata with system-immediate priority before the trait setUp
   (whose normal-priority `clearAll()` would stall on a throttled cluster),
@@ -45,7 +50,6 @@
   (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
   before any tool runs with the actionable `composer install` message when
   any of them is missing, instead of failing halfway through a step.
->>>>>>> origin/master
 - [#192] The Unit suite now passes on a PHP build without `ext-gmp`: the
   GMP-dependent tuple cases (PHP_INT_MIN round-trip and data set, the
   PHP_INT_MIN comparison, and the whole boundary-integer class) skip with a
