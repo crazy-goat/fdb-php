@@ -49,6 +49,7 @@ final class BlobGranuleTest extends TestCase
         // Unblobbify even when a test skips or fails: a range left behind on a
         // cluster without blob workers makes ratekeeper set the transaction
         // limits to 0 and degrades the whole stack.
+        $metadataEmpty = false;
         try {
             foreach (array_reverse($this->blobRangeCleanups) as $cleanup) {
                 try {
@@ -62,10 +63,16 @@ final class BlobGranuleTest extends TestCase
             $this->blobRangeCleanups = [];
             $this->clearBlobRangeMetadata();
             $this->assertBlobRangeMetadataEmpty();
+            $metadataEmpty = true;
         } finally {
-            // The empty-range assert above throws on a failed cleanup; the
-            // remaining cleanup must still run.
-            $this->cleanupDatabase();
+            // The empty-range assert above throws on a failed cleanup. A
+            // normal-priority clearAll() would then hang on the throttled
+            // cluster, so it runs only after a verified empty range.
+            if ($metadataEmpty) {
+                $this->cleanupDatabase();
+            } else {
+                fwrite(STDERR, "BlobGranuleTest: skipping normal clearAll after failed blob-range cleanup\n");
+            }
             parent::tearDown();
         }
     }
