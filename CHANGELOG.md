@@ -2,6 +2,18 @@
 
 ## [Unreleased]
 
+### Changed
+- [#188] The nightly bindingtester workflow no longer configures tenant mode
+  itself; it waits for the `fdb-config` healthcheck, like the ci.yml e2e job.
+  The entrypoint already configures tenant mode before writing the sentinel
+  the healthcheck requires, so the duplicate retry loop could only drift.
+
+### Security
+- [#180] The three CI jobs now verify the FoundationDB client `.deb` against
+  the SHA-256 pinned in `.fdb-client.env` (single source next to
+  `.lint-tools.env`) before `dpkg -i`, and each install block starts with
+  `set -euo pipefail`. A wrong checksum aborts the job without installing.
+
 ### Fixed
 - [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
   blob-range metadata with system-immediate priority before the trait setUp
@@ -12,6 +24,15 @@
   metadata the test creates (safe only on the dedicated compose cluster).
   The blob manager vs blob workers wording is corrected in
   `docs/blob-granules.md`.
+- [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
+  whole healthy sentence `The database is available.` including its trailing
+  period (`grep -qxF`), so a degraded cluster ("available, but has issues")
+  no longer passes as healthy. Sites: `docker-compose.yml` (wait loop and
+  healthcheck) and both workflow availability waits.
+- [#184] The `php` compose entrypoint now fails with a clear message naming
+  `HOST_UID`/`HOST_GID` when it cannot write `/app/fdb.cluster`, instead of
+  starting a container without a cluster file when the service UID/GID does
+  not match the bind-mount owner.
 - [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
   (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
   before any tool runs with the actionable `composer install` message when
