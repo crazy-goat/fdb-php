@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 final class BlobGranuleTest extends TestCase
 {
     use DatabaseCleanupTrait {
+        setUp as private traitSetUp;
         tearDown as private cleanupDatabase;
     }
 
@@ -29,7 +30,13 @@ final class BlobGranuleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
-        $this->getDatabase();
+        // The trait setUp() clears all normal data before each test; the
+        // class override would shadow it without this alias call.
+        $this->traitSetUp();
+        // Recover from an interrupted previous run (Ctrl-C, killed PHPUnit)
+        // before enabling granules again; tearDown() alone cannot, because
+        // a killed run never reaches it.
+        $this->clearBlobRangeMetadata();
         $this->enableBlobGranules();
     }
 
@@ -41,12 +48,15 @@ final class BlobGranuleTest extends TestCase
         foreach (array_reverse($this->blobRangeCleanups) as $cleanup) {
             try {
                 $cleanup();
-            } catch (\Throwable) {
-                // Cleanup must not hide the test result.
+            } catch (\Throwable $e) {
+                // Cleanup failures must stay visible without hiding the test
+                // result of the test that just ran.
+                fwrite(STDERR, 'BlobGranuleTest cleanup failed: ' . $e->getMessage() . "\n");
             }
         }
         $this->blobRangeCleanups = [];
         $this->clearBlobRangeMetadata();
+        $this->assertBlobRangeMetadataEmpty();
 
         $this->cleanupDatabase();
         parent::tearDown();
@@ -73,6 +83,8 @@ final class BlobGranuleTest extends TestCase
 
         self::assertTrue($db->verifyBlobRange($begin, $end));
 
+        // Deliberate duplicate write: this call verifies unblobbifyRange()
+        // itself; the tracked cleanup registered above repeats it in tearDown().
         $db->unblobbifyRange($begin, $end);
         self::assertEmpty($db->listBlobbifiedRanges($begin, $end));
     }
@@ -309,9 +321,25 @@ final class BlobGranuleTest extends TestCase
                 $tr->options()->setAccessSystemKeys()->setPrioritySystemImmediate();
                 $tr->clearRange("\xff\x02/blobRange/", "\xff\x02/blobRange0");
             });
-        } catch (\Throwable) {
-            // Cleanup must not hide the test result.
+        } catch (\Throwable $e) {
+            fwrite(STDERR, 'BlobGranuleTest blob-range clear failed: ' . $e->getMessage() . "\n");
         }
+    }
+
+    private function assertBlobRangeMetadataEmpty(): void
+    {
+        $remaining = $this->getDatabase()->transact(static function (Transaction $tr): int {
+            $tr->options()->setAccessSystemKeys();
+            $range = $tr->getRange("\xff\x02/blobRange/", "\xff\x02/blobRange0");
+
+            $count = 0;
+            foreach ($range as $rangeKey) {
+                ++$count;
+            }
+
+            return $count;
+        });
+        self::assertSame(0, $remaining, 'blob-range metadata must be empty after cleanup');
     }
 
     private function writeSampleData(Database $db, string $prefix, int $count): void
