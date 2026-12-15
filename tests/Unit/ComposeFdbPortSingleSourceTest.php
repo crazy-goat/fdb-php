@@ -51,21 +51,65 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
     protected function setUp(): void
     {
         $worktreeEnv = $this->root() . '/.env.worktree';
+        $backup = $worktreeEnv . '.phpunit-bak-' . getmypid();
+
+        // Recover first: an interrupted earlier run of this class can leave
+        // .env.worktree renamed aside. A backup without the live file means
+        // the live file is the one that was hidden; put it back before
+        // anything else decides, so the original ports are never lost. A
+        // backup next to a live file is ambiguous (the file was recreated
+        // meanwhile); stop loudly instead of guessing.
+        if (is_file($backup)) {
+            self::assertFileDoesNotExist(
+                $worktreeEnv,
+                'both .env.worktree and its test backup exist; restore the backup by hand, then remove it',
+            );
+            self::assertTrue(rename($backup, $worktreeEnv), 'unable to restore .env.worktree from an interrupted test run');
+        }
+        // Stale backups of other (dead) processes hold the same hazard.
+        foreach (glob($worktreeEnv . '.phpunit-bak-*') ?: [] as $staleBackup) {
+            self::assertFileDoesNotExist(
+                $worktreeEnv,
+                sprintf('stale test backup %s exists next to .env.worktree; restore or remove it by hand', $staleBackup),
+            );
+            self::assertTrue(
+                rename($staleBackup, $worktreeEnv),
+                sprintf('unable to restore .env.worktree from stale backup %s', $staleBackup),
+            );
+        }
+
         if (!is_file($worktreeEnv)) {
             return;
         }
-        $backup = $worktreeEnv . '.phpunit-bak';
-        self::assertFileDoesNotExist($backup, 'stale .env.worktree backup from an interrupted run; remove it by hand');
-        self::assertTrue(rename($worktreeEnv, $backup), 'unable to hide .env.worktree for the test');
+
+        // The backup name carries this process id: two PHPUnit processes in
+        // one checkout use different backups instead of racing on one name.
+        // The rename itself still moves the shared file, so parallel runs in
+        // one checkout remain unsupported; the loser fails loudly below.
+        self::assertTrue(
+            rename($worktreeEnv, $backup),
+            'unable to hide .env.worktree for the test (parallel run in the same checkout?)',
+        );
         $this->worktreeEnvBackup = $backup;
     }
 
     protected function tearDown(): void
     {
-        if ($this->worktreeEnvBackup !== null) {
-            rename($this->worktreeEnvBackup, $this->root() . '/.env.worktree');
-            $this->worktreeEnvBackup = null;
+        if ($this->worktreeEnvBackup === null) {
+            return;
         }
+        $worktreeEnv = $this->root() . '/.env.worktree';
+        if (is_file($worktreeEnv)) {
+            throw new RuntimeException(sprintf(
+                '.env.worktree reappeared during the test; the hidden original stays at %s (restore it by hand)',
+                $this->worktreeEnvBackup,
+            ));
+        }
+        self::assertTrue(
+            rename($this->worktreeEnvBackup, $worktreeEnv),
+            sprintf('unable to restore .env.worktree from %s', $this->worktreeEnvBackup),
+        );
+        $this->worktreeEnvBackup = null;
     }
 
     /**
