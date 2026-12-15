@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Fixed
+- [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
+  (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
+  before any tool runs with the actionable `composer install` message when
+  any of them is missing, instead of failing halfway through a step.
+
 ### Changed
 - [#191] `composer.json` now states that `ext-ffi` is required for the native
   FoundationDB client bindings, while the pure-PHP Tuple and Subspace subset
