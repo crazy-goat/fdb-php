@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- [#200] `ComposeFdbPortSingleSourceTest` hides `.env.worktree` for the duration
+  of its runs, so the host-cluster tests also pass inside a worktree created by
+  `bin/worktree.sh`. The random host ports written there previously leaked into
+  `bin/host-cluster-file.sh` output and failed three tests locally, while CI
+  (no such file) stayed green.
+
 ### Changed
 - [#191] `composer.json` now states that `ext-ffi` is required for the native
   FoundationDB client bindings, while the pure-PHP Tuple and Subspace subset
