@@ -74,7 +74,7 @@ exposes known gaps in the PHP directory layer (root-level `moveTo`,
 ## CI
 
 A scheduled (nightly) GitHub Actions workflow runs the suites against the
-5-node Docker cluster (`.github/workflows/bindingtester.yml`), and can also
+compose Docker cluster (`.github/workflows/bindingtester.yml`), and can also
 be triggered manually via `workflow_dispatch`.
 
 [#96]: https://github.com/crazy-goat/fdb-php/issues/96

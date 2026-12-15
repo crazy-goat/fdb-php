@@ -17,8 +17,8 @@ Everything is written in English (code, comments, docs, commits, issues).
 | `tests/bindingtester/` | Driver for the upstream binding tester (`upstream/` is a vendored Python harness) |
 | `docs/` | User documentation (one file per topic), `bindingtester.md`, process docs |
 | `docker/php/` | PHP CLI image with `libfdb_c` (used by `docker-compose.yml`) |
-| `docker-compose.yml` | 3 coordinators, 2 servers, a `fdb-config` job and the `php` container |
-| `.env` | Single source of the five FDB port numbers (`FDB_*_CONTAINER_PORT`) |
+| `docker-compose.yml` | 3 coordinators, 2 servers, 1 blob worker, a `fdb-config` job and the `php` container |
+| `.env` | Single source of the six FDB port numbers (`FDB_*_CONTAINER_PORT`) |
 | `examples/` | Usage examples |
 | `bin/` | Worktree scripts, `pick-issue.sh` and `host-cluster-file.sh` |
 
@@ -60,20 +60,21 @@ command on Linux x86_64, `brew install` on macOS) when a tool is missing or olde
 - `make` targets wrap `docker compose exec php ...`: `make up`, `make down`, `make test`,
   `make test-unit`, `make test-integration`, `make bindingtester`, `make help`. `make lint` is the exception: it
   runs `bin/lint.sh` on the host.
-- Start the cluster with `docker compose up -d` (3 coordinators, 2 storage servers, `fdb-config`
-  and `php`). Run the integration suite inside the php container:
+- Start the cluster with `docker compose up -d` (3 coordinators, 2 storage servers,
+  1 blob worker, `fdb-config` and `php`). Run the integration suite inside the php container:
   `docker compose exec php vendor/bin/phpunit --testsuite=Integration`. Stop with
   `docker compose down -v`.
 - Coordinators advertise `fdb-coord-N:PORT` inside the compose network. Tests that run in the
   php container use `FDB_CLUSTER_FILE=/app/fdb.cluster`, written by the container.
-- The FDB port numbers have one source of truth: the five `FDB_*_CONTAINER_PORT` values in
+- The FDB port numbers have one source of truth: the six `FDB_*_CONTAINER_PORT` values in
   `.env` (`FDB_COORD_1_CONTAINER_PORT` 4500, `FDB_COORD_2_CONTAINER_PORT` 4501,
   `FDB_COORD_3_CONTAINER_PORT` 4502, `FDB_SERVER_1_CONTAINER_PORT` 4510,
-  `FDB_SERVER_2_CONTAINER_PORT` 4511). `docker-compose.yml` reads them for every service's
+  `FDB_SERVER_2_CONTAINER_PORT` 4511, `FDB_BLOB_WORKER_CONTAINER_PORT` 4512). `docker-compose.yml` reads them for every service's
   `FDB_PORT`, the port-mapping target and default, and the coordinator string, so changing
   a port in `.env` updates the service env, the host mapping and the cluster string together.
 - Host ports are variables with the old defaults: `FDB_COORD_1_PORT` (4500), `FDB_COORD_2_PORT`
-  (4501), `FDB_COORD_3_PORT` (4502), `FDB_SERVER_1_PORT` (4510), `FDB_SERVER_2_PORT` (4511).
+  (4501), `FDB_COORD_3_PORT` (4502), `FDB_SERVER_1_PORT` (4510), `FDB_SERVER_2_PORT` (4511),
+  `FDB_BLOB_WORKER_PORT` (4512).
   Each default is the matching container port from `.env`.
   `bin/worktree.sh` writes free ports to `.env.worktree`; load it with
   `set -a && . ./.env.worktree && set +a`. `bin/worktree-teardown.sh` stops the stack of the

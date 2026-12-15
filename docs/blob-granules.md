@@ -12,10 +12,9 @@ FDB's storage tier, and how the storage tier can be relieved of cold data.
 > **Note:** `blobbifyRangeBlocking()` (and its tenant variant) only returns
 > once the blob manager has durably committed the granule files, which
 > requires blob workers to be recruited (typically backed by a real blob
-> store; the blob manager only coordinates them). On small test clusters no
-> blob workers are recruited and the
-> blocking call never completes — prefer the non-blocking `blobbifyRange()`
-> in such setups. The same cluster capability is what gates
+> store; the compose stack runs one `blob_worker` process for this). On
+> clusters without a recruited worker the blocking call never completes —
+> prefer the non-blocking `blobbifyRange()` in such setups. The same cluster capability is what gates
 > `readBlobGranules()` and `summarizeBlobGranules()` — see below.
 
 ## Compose stack
@@ -24,9 +23,10 @@ FDB's storage tier, and how the storage tier can be relieved of cold data.
 (`blob_granules_enabled=1`) and gives the blob manager a real file-backed
 store, so it does not crash-loop. `docker/fdb/start-fdb.sh` starts every
 `fdbserver` with `--knob-bg_url=file:///var/fdb/blobs/` (override it with the
-`FDB_BG_URL` environment variable). The `fdb-blobs` named volume is mounted at
-`/var/fdb/blobs` in the five FDB services, so the blob manager can see the files.
-`docker compose down -v` removes that volume together with the server data.
+`FDB_BG_URL` environment variable). The `./.fdb-blobs` directory is bind-mounted at
+`/var/fdb/blobs` in the six FDB services, so the blob manager can see the files and
+host-run tests can read them via `FDB_BLOBS_DIR`. `docker compose down -v` does not
+remove that directory; delete it manually to reset the blob store.
 
 The knob name is **lowercase**: `--knob-bg_url` works, while `--knob-BG_URL`
 is ignored with a warning (FDB prints `WARNING: Invalid knob option
@@ -37,7 +37,7 @@ BlobManagerDied Error="backup_invalid_url" ErrorDescription="Backup Container UR
 ```
 
 Each FDB service has a healthcheck that fails when its trace logs contain
-`Error="backup_invalid_url"`, and `fdb-config` waits for all five services to
+`Error="backup_invalid_url"`, and `fdb-config` waits for all six services to
 report healthy. A crash-looping blob manager therefore shows up as `unhealthy`
 in `docker compose ps` instead of silently passing. Normal events such as
 `BlobManagerDied Error="worker_removed"` during startup or rebalancing do not
@@ -170,20 +170,23 @@ Most of the class runs against the compose stack: `blobbifyRangeAndListBlobbifie
 `getBlobGranuleRangesListsGranuleBoundaries`,
 `flushBlobRangeCompactsAndKeepsRangeVerified`, `purgeBlobGranulesCompletes`,
 `tenantBlobGranuleLifecycle`, `readBlobGranulesRequiresLoader` and
-`summarizeBlobGranulesRejectsZeroRangeLimit`. Two tests may still skip, because
-a small five-process cluster runs a blob manager but recruits no blob workers.
-A read needs blob workers that can fetch the granule files from the blob
-store, and a summary needs granule history.
+`summarizeBlobGranulesRejectsZeroRangeLimit`. The compose stack runs a
+sixth FDB process (`fdb-blob-worker`, process class `blob_worker`) so the
+blob manager can recruit a worker; `readBlobGranulesIssuesRequest` and
+`summarizeBlobGranulesReturnsSummaries` then execute their success paths
+(non-empty results, loader callbacks observed). On a cluster without a
+recruited worker they skip after a bounded wait, and on a cluster without
+a blob store the C API codes below skip them:
 
 - `readBlobGranulesIssuesRequest` skips when the C API returns 1064, 2018 or
   2108 (`Operation is not supported`).
 - `summarizeBlobGranulesReturnsSummaries` skips on 1064/2018
   (`Read version is older than blob granule history supports`).
 
-Those two are expected. The whole integration suite reports 6 skips: four
-come from the suite-level skip in `AdminDestructiveOperationsTest` (destructive
-tests run only with `FDB_ENABLE_DESTRUCTIVE_ADMIN_TESTS=1`) and these two from
-`BlobGranuleTest`. Run PHPUnit with `--display-skipped` to list them. On a
+On the documented compose stack the whole integration suite reports 4
+skips, all from the suite-level skip in `AdminDestructiveOperationsTest`
+(destructive tests run only with `FDB_ENABLE_DESTRUCTIVE_ADMIN_TESTS=1`).
+Run PHPUnit with `--display-skipped` to list them. On a
 cluster where blob granules cannot be enabled at all, `enableBlobGranules()`
 skips the entire class with `Could not enable blob granules`.
 
