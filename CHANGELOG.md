@@ -8,12 +8,27 @@
   The entrypoint already configures tenant mode before writing the sentinel
   the healthcheck requires, so the duplicate retry loop could only drift.
 
+### Security
+- [#180] The three CI jobs now verify the FoundationDB client `.deb` against
+  the SHA-256 pinned in `.fdb-client.env` (single source next to
+  `.lint-tools.env`) before `dpkg -i`, and each install block starts with
+  `set -euo pipefail`. A wrong checksum aborts the job without installing.
+
 ### Fixed
 - [#177] `RebootWorkerTest` finds the storage address from live cluster
   status via the admin API; the dead client-status branch, the unbounded
   `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
   fallbacks are gone (also from `ci.yml`). A missing storage process now
   fails with a clear precondition message before any reboot.
+- [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
+  blob-range metadata with system-immediate priority before the trait setUp
+  (whose normal-priority `clearAll()` would stall on a throttled cluster),
+  so an interrupted run recovers; cleanup failures are logged to STDERR and
+  the `\xff\x02/blobRange/` range is asserted empty after every clear. This
+  corrects the #160 entry: the clear removes the whole range, not only the
+  metadata the test creates (safe only on the dedicated compose cluster).
+  The blob manager vs blob workers wording is corrected in
+  `docs/blob-granules.md`.
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")
