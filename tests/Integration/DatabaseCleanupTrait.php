@@ -33,7 +33,9 @@ trait DatabaseCleanupTrait
         // test fast with a clear message instead of blocking clearAll()
         // (and the whole suite) in the unbounded transact retry loop.
         $this->waitForClusterAvailable($db);
-        $this->clearAllBounded($db);
+        if (!$this->clearAllBounded($db)) {
+            self::fail('clearAll failed in trait setUp (see STDERR)');
+        }
     }
 
     /**
@@ -45,26 +47,33 @@ trait DatabaseCleanupTrait
     private function waitForClusterAvailable(Database $db): void
     {
         $deadline = microtime(true) + 30;
+        $lastState = 'no status yet';
         do {
             try {
                 $tr = $db->createTransaction();
                 $tr->options()->setTimeout(1000);
-                $tr->get("\xff\xff/status/json")->await();
-
-                return;
-            } catch (\Throwable) {
-                usleep(1_000_000);
+                $json = $tr->get("\xff\xff/status/json")->await();
+                $data = $json !== null ? json_decode($json, true) : null;
+                $cluster = is_array($data) ? ($data['cluster'] ?? null) : null;
+                $available = is_array($cluster) && (($cluster['database_available'] ?? false) === true);
+                $lastState = 'database_available=' . ($available ? 'true' : 'false');
+                if ($available) {
+                    return;
+                }
+            } catch (\Throwable $e) {
+                $lastState = $e->getMessage();
             }
+            usleep(1_000_000);
         } while (microtime(true) < $deadline);
 
-        self::fail('Cluster unavailable after 30s bounded wait; refusing to block in clearAll()');
+        self::fail('Cluster unavailable after 30s bounded wait (' . $lastState . '); refusing to block in clearAll()');
     }
 
     /**
      * Clear the keyspace with a per-transaction timeout and one retry,
      * outside the unbounded transact() retry loop.
      */
-    private function clearAllBounded(Database $db): void
+    private function clearAllBounded(Database $db): bool
     {
         $lastMessage = 'unknown error';
         for ($attempt = 0; $attempt < 2; $attempt++) {
@@ -74,24 +83,22 @@ trait DatabaseCleanupTrait
                 $tr->clearRange('', "\xFF");
                 $tr->commit()->await();
 
-                return;
+                return true;
             } catch (\Throwable $e) {
                 $lastMessage = $e->getMessage();
                 sleep(1);
             }
         }
+        fwrite(STDERR, 'DatabaseCleanupTrait clearAll failed after 2 bounded attempts: ' . $lastMessage . "\n");
 
-        self::fail('clearAll failed after 2 bounded attempts: ' . $lastMessage);
+        return false;
     }
 
     protected function tearDown(): void
     {
-        // Optional: clear after test as well to ensure clean state
-        // This helps if test fails in the middle
-        try {
-            $this->getDatabase()->clearAll();
-        } catch (\Exception) {
-            // Ignore cleanup errors in tearDown
-        }
+        // Optional: clear after test as well to ensure clean state. Bounded
+        // like setUp(): PHPUnit runs tearDown() after a failed setUp(), and
+        // an unbounded clearAll() would hang the suite there (#178).
+        $this->clearAllBounded($this->getDatabase());
     }
 }

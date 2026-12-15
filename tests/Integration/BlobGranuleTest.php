@@ -16,6 +16,7 @@ use PHPUnit\Framework\TestCase;
 final class BlobGranuleTest extends TestCase
 {
     use DatabaseCleanupTrait {
+        setUp as traitSetUp;
         tearDown as private cleanupDatabase;
     }
 
@@ -28,8 +29,9 @@ final class BlobGranuleTest extends TestCase
 
     protected function setUp(): void
     {
-        parent::setUp();
-        $this->getDatabase();
+        // Bounded probe + clear from the trait (#178); the metadata recovery
+        // clear of #174 runs before this call on its branch.
+        $this->traitSetUp();
         $this->enableBlobGranules();
     }
 
