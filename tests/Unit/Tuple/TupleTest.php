@@ -168,6 +168,10 @@ final class TupleTest extends TestCase
     #[Test]
     public function roundtripIntegerPhpIntMin(): void
     {
+        if (!extension_loaded('gmp')) {
+            self::markTestSkipped('ext-gmp is required for encoding PHP_INT_MIN');
+        }
+
         $result = Tuple::unpack(Tuple::pack([PHP_INT_MIN]));
         self::assertSame(PHP_INT_MIN, $result[0]);
     }
@@ -483,6 +487,10 @@ final class TupleTest extends TestCase
     #[DataProvider('roundtripProvider')]
     public function roundtripForAllTypes(mixed $input, string $description): void
     {
+        if ($input === PHP_INT_MIN && !extension_loaded('gmp')) {
+            self::markTestSkipped('ext-gmp is required for encoding PHP_INT_MIN');
+        }
+
         /** @var list<null|bool|int|float|string|\GMP|Bytes|SingleFloat|Uuid|Versionstamp|list<mixed>> $elements */
         $elements = [$input];
         $packed = Tuple::pack($elements);
