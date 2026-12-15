@@ -9,6 +9,11 @@
   the healthcheck requires, so the duplicate retry loop could only drift.
 
 ### Fixed
+- [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
+  whole healthy sentence `The database is available.` including its trailing
+  period (`grep -qxF`), so a degraded cluster ("available, but has issues")
+  no longer passes as healthy. Sites: `docker-compose.yml` (wait loop and
+  healthcheck) and both workflow availability waits.
 - [#184] The `php` compose entrypoint now fails with a clear message naming
   `HOST_UID`/`HOST_GID` when it cannot write `/app/fdb.cluster`, instead of
   starting a container without a cluster file when the service UID/GID does

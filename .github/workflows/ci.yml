@@ -139,8 +139,11 @@ jobs:
           # Wait for cluster to be ready
           echo "Waiting for FDB cluster..."
           start=$SECONDS
-          # "unavailable" contains "available", so match the whole sentence.
-          until docker compose exec -T fdb-config fdbcli --exec "status minimal" 2>/dev/null | grep -q "The database is available"; do
+          # "unavailable" contains "available", and a degraded cluster prints
+          # "The database is available, but has issues", so match the whole
+          # healthy sentence including its trailing period (-xF). The period
+          # is the discriminator: do not remove it.
+          until docker compose exec -T fdb-config fdbcli --exec "status minimal" 2>/dev/null | grep -qxF 'The database is available.'; do
             if (( SECONDS - start >= 120 )); then
               echo "FDB cluster did not become available within 120s" >&2
               exit 1
