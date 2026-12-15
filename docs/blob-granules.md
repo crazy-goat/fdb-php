@@ -11,8 +11,9 @@ FDB's storage tier, and how the storage tier can be relieved of cold data.
 
 > **Note:** `blobbifyRangeBlocking()` (and its tenant variant) only returns
 > once the blob manager has durably committed the granule files, which
-> requires blob-manager workers to be recruited (typically backed by a real
-> blob store). On small test clusters no blob workers are recruited and the
+> requires blob workers to be recruited (typically backed by a real blob
+> store; the blob manager only coordinates them). On small test clusters no
+> blob workers are recruited and the
 > blocking call never completes — prefer the non-blocking `blobbifyRange()`
 > in such setups. The same cluster capability is what gates
 > `readBlobGranules()` and `summarizeBlobGranules()` — see below.
@@ -101,7 +102,7 @@ required unless `$debugNoMaterialize` is true — otherwise an
 `InvalidArgumentException` is thrown.
 
 > **Note:** both `readBlobGranules()` and `summarizeBlobGranules()` need a
-> cluster with working blob-manager workers and a real granule blob store.
+> cluster with working blob workers and a real granule blob store.
 > On a cluster without one the C API reports
 > `Operation is not supported` (2108) for reads and
 > "Read version is older than blob granule history supports" (1064) for
@@ -170,8 +171,8 @@ Most of the class runs against the compose stack: `blobbifyRangeAndListBlobbifie
 `tenantBlobGranuleLifecycle`, `readBlobGranulesRequiresLoader` and
 `summarizeBlobGranulesRejectsZeroRangeLimit`. Two tests may still skip, because
 a small five-process cluster runs a blob manager but recruits no blob workers.
-A read needs a real loader that can fetch the granule files, and a summary
-needs granule history.
+A read needs blob workers that can fetch the granule files from the blob
+store, and a summary needs granule history.
 
 - `readBlobGranulesIssuesRequest` skips when the C API returns 1064, 2018 or
   2108 (`Operation is not supported`).
@@ -186,9 +187,15 @@ cluster where blob granules cannot be enabled at all, `enableBlobGranules()`
 skips the entire class with `Could not enable blob granules`.
 
 The class removes every range it creates in `tearDown()`, including skip and
-failure paths. `unblobbifyRange()` alone is not enough: it marks the range
-inactive but leaves its key in FDB's `\xff\x02/blobRange/` system range, and
-ratekeeper's `checkAnyBlobRanges()` treats any key there as an active range.
-On a cluster without blob workers that sets the transaction limit to 0, so the
-cleanup also clears the inactive range metadata. A completed test run leaves
-no blob ranges behind on the no-worker compose cluster.
+failure paths, and clears the metadata again at the start of `setUp()` so an
+interrupted run recovers. `unblobbifyRange()` alone is not enough: it marks
+the range inactive but leaves its key in FDB's `\xff\x02/blobRange/` system
+range, and ratekeeper's `checkAnyBlobRanges()` counts any key there as an
+active range (the stored value stays inactive). On a cluster without blob
+workers that sets the transaction limit to 0, so the cleanup also clears the
+inactive range metadata and then asserts the range is empty. The clear
+removes the whole `\xff\x02/blobRange/` range, not only ranges this class
+created; that is safe only on the dedicated compose cluster, where this
+class is the only creator of blob ranges and the suite runs sequentially. On
+a shared cluster the clear would delete other actors' metadata. A completed
+test run leaves no blob ranges behind on the no-worker compose cluster.
