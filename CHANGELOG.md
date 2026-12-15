@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- [#188] The nightly bindingtester workflow no longer configures tenant mode
+  itself; it waits for the `fdb-config` healthcheck, like the ci.yml e2e job.
+  The entrypoint already configures tenant mode before writing the sentinel
+  the healthcheck requires, so the duplicate retry loop could only drift.
+
 ### Fixed
 - [#200] `ComposeFdbPortSingleSourceTest` hides `.env.worktree` for the duration
   of its runs, so the host-cluster tests also pass inside a worktree created by
