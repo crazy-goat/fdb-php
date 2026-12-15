@@ -9,6 +9,11 @@
   the healthcheck requires, so the duplicate retry loop could only drift.
 
 ### Fixed
+- [#177] `RebootWorkerTest` finds the storage address from live cluster
+  status via the admin API; the dead client-status branch, the unbounded
+  `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
+  fallbacks are gone (also from `ci.yml`). A missing storage process now
+  fails with a clear precondition message before any reboot.
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")
