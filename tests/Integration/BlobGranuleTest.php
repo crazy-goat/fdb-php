@@ -213,31 +213,41 @@ final class BlobGranuleTest extends TestCase
 
         $tr = $db->createTransaction();
         try {
-            $loadsCalled = 0;
-            $loader = new class ($loadsCalled) implements BlobGranuleLoader {
-                public function __construct(private int &$loadsCalled)
-                {
-                }
+            $loader = new class implements BlobGranuleLoader {
+                /** @var array<int, array{string, int, int}> */
+                private array $loads = [];
+
+                public int $loadsCalled = 0;
+
+                private int $nextLoadId = 0;
 
                 public function startLoad(string $filename, int $offset, int $length, int $fullFileLength): int
                 {
+                    $loadId = ++$this->nextLoadId;
+                    $this->loads[$loadId] = [$filename, $offset, $length];
                     $this->loadsCalled++;
 
-                    return 1;
+                    return $loadId;
                 }
 
                 public function getLoad(int $loadId): string
                 {
-                    return '';
+                    [$filename, $offset, $length] = $this->loads[$loadId];
+                    $data = file_get_contents('/var/fdb/blobs/' . ltrim($filename, '/'), false, null, max(0, $offset), max(0, $length));
+
+                    return $data === false ? '' : $data;
                 }
 
                 public function freeLoad(int $loadId): void
                 {
+                    unset($this->loads[$loadId]);
                 }
             };
 
-            $kvs = $tr->readBlobGranules('bg_read_req:', 'bg_read_req;', 0, null, null, true);
-            self::assertGreaterThanOrEqual(0, count($kvs));
+            $this->waitForBlobWorkers();
+            $kvs = $tr->readBlobGranules('bg_read_req:', 'bg_read_req;', 0, $loader, null, false);
+            self::assertNotEmpty($kvs);
+            self::assertGreaterThan(0, $loader->loadsCalled, 'the loader must serve granule bytes');
         } catch (FDBException $e) {
             // The default test cluster has no blob store, so the C API
             // reports "Operation is not supported" for granule reads.
@@ -257,7 +267,9 @@ final class BlobGranuleTest extends TestCase
 
         $tr = $db->createTransaction();
         try {
+            $this->waitForBlobWorkers();
             $summaries = $tr->summarizeBlobGranules('bg_summary:', 'bg_summary;')->await();
+            self::assertNotEmpty($summaries);
             foreach ($summaries as $summary) {
                 self::assertGreaterThanOrEqual('bg_summary:', $summary->keyRange->begin);
                 self::assertLessThanOrEqual('bg_summary;', $summary->keyRange->end);
@@ -312,6 +324,24 @@ final class BlobGranuleTest extends TestCase
         } catch (\Throwable) {
             // Cleanup must not hide the test result.
         }
+    }
+
+    /**
+     * Wait until the blob manager has recruited a worker (the compose
+     * stack runs one fdb-blob-worker process). Skip when none appears, so
+     * smaller custom clusters without blob workers keep working.
+     */
+    private function waitForBlobWorkers(): void
+    {
+        $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
+        for ($attempt = 0; $attempt < 30; $attempt++) {
+            $output = (string) shell_exec("fdbcli -C {$clusterFile} --exec 'status json' 2>/dev/null");
+            if (preg_match('/"blob_worker_missing"\s*:\s*false/', $output) === 1) {
+                return;
+            }
+            sleep(2);
+        }
+        self::markTestSkipped('No blob worker recruited within 60s (status json still reports blob_worker_missing)');
     }
 
     private function writeSampleData(Database $db, string $prefix, int $count): void

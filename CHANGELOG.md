@@ -9,6 +9,13 @@
   the healthcheck requires, so the duplicate retry loop could only drift.
 
 ### Fixed
+- [#175] The compose stack now runs an `fdb-blob-worker` process (process
+  class `blob_worker`, port `FDB_BLOB_WORKER_CONTAINER_PORT`), so the blob
+  manager recruits a worker and `BlobGranuleTest`'s read/summarize tests
+  execute their success paths with meaningful assertions (non-empty
+  results, loader observed) instead of always skipping. The php service
+  mounts the blob store read-only for the loader. Suite skips on the
+  documented stack drop from 6 to 4.
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")

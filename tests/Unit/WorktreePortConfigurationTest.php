@@ -35,9 +35,9 @@ final class WorktreePortConfigurationTest extends TestCase
         $names = array_values(array_filter(array_map(trim(...), explode("\n", $output))));
         sort($names);
         self::assertSame(
-            ['FDB_COORD_1_PORT', 'FDB_COORD_2_PORT', 'FDB_COORD_3_PORT', 'FDB_SERVER_1_PORT', 'FDB_SERVER_2_PORT'],
+            ['FDB_BLOB_WORKER_PORT', 'FDB_COORD_1_PORT', 'FDB_COORD_2_PORT', 'FDB_COORD_3_PORT', 'FDB_SERVER_1_PORT', 'FDB_SERVER_2_PORT'],
             $names,
-            'worktree discovery must find the five host port overrides in docker-compose.yml',
+            'worktree discovery must find the six host port overrides in docker-compose.yml',
         );
     }
 

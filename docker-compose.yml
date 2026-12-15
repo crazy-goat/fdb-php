@@ -113,6 +113,30 @@ services:
     restart: *fdb-restart
     healthcheck: *fdb-healthcheck
 
+  # Blob granule worker (issue #175): the blob manager recruits processes
+  # with the blob_worker class to materialize granules. Without one the
+  # blob-granule read/summarize integration tests skip.
+  fdb-blob-worker:
+    image: *fdb-image
+    hostname: fdb-blob-worker
+    depends_on:
+      - fdb-coord-1
+      - fdb-coord-2
+      - fdb-coord-3
+    environment:
+      <<: *fdb-environment
+      FDB_PORT: ${FDB_BLOB_WORKER_CONTAINER_PORT}
+      FDB_PROCESS_CLASS: blob_worker
+    ports:
+      - "${FDB_BLOB_WORKER_PORT:-${FDB_BLOB_WORKER_CONTAINER_PORT}}:${FDB_BLOB_WORKER_CONTAINER_PORT}"
+    volumes:
+      - fdb-blob-worker-data:/var/fdb/data
+      - *fdb-blobs-volume
+      - *fdb-start-script-volume
+    entrypoint: *fdb-entrypoint
+    restart: *fdb-restart
+    healthcheck: *fdb-healthcheck
+
   fdb-config:
     image: *fdb-image
     init: true
@@ -126,6 +150,8 @@ services:
       fdb-server-1:
         condition: service_healthy
       fdb-server-2:
+        condition: service_healthy
+      fdb-blob-worker:
         condition: service_healthy
     environment:
       FDB_PORT: ${FDB_COORD_1_CONTAINER_PORT}
@@ -241,6 +267,9 @@ services:
         condition: service_healthy
     volumes:
       - .:/app
+      # Read-only so BlobGranuleLoader implementations in the integration
+      # tests can serve granule file bytes (issue #175).
+      - fdb-blobs:/var/fdb/blobs:ro
     environment:
       FDB_CLUSTER_FILE: /app/fdb.cluster
       FDB_CLUSTER_FILE_CONTENTS: *fdb-cluster-file
@@ -267,4 +296,5 @@ volumes:
   fdb-coord-3-data:
   fdb-server-1-data:
   fdb-server-2-data:
+  fdb-blob-worker-data:
   fdb-blobs:
