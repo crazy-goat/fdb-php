@@ -237,35 +237,58 @@ final class BlobGranuleTest extends TestCase
     {
         $db = $this->getDatabase();
         $this->writeSampleData($db, 'bg_read_req', 20);
-        $this->blobbifyTrackedRange($db, 'bg_read_req:', 'bg_read_req;');
+        // The worker must exist before the blocking call; without one it
+        // would never complete instead of skipping.
+        $this->waitForBlobWorkers();
+        $this->blobbifyTrackedRangeBlocking($db, 'bg_read_req:', 'bg_read_req;');
 
         $tr = $db->createTransaction();
         try {
-            $loadsCalled = 0;
-            $loader = new class ($loadsCalled) implements BlobGranuleLoader {
-                public function __construct(private int &$loadsCalled)
-                {
-                }
+            $loader = new class implements BlobGranuleLoader {
+                /** @var array<int, array{string, int, int}> */
+                private array $loads = [];
+
+                public int $loadsCalled = 0;
+
+                private int $nextLoadId = 0;
 
                 public function startLoad(string $filename, int $offset, int $length, int $fullFileLength): int
                 {
+                    $loadId = ++$this->nextLoadId;
+                    $this->loads[$loadId] = [$filename, $offset, $length];
                     $this->loadsCalled++;
 
-                    return 1;
+                    return $loadId;
                 }
 
                 public function getLoad(int $loadId): string
                 {
-                    return '';
+                    if (!isset($this->loads[$loadId])) {
+                        throw new \RuntimeException('Unknown blob granule load id ' . $loadId);
+                    }
+                    [$filename, $offset, $length] = $this->loads[$loadId];
+                    if (str_contains($filename, '..') || str_contains($filename, '://')) {
+                        throw new \RuntimeException('Unsafe granule filename for load ' . $loadId . ': ' . $filename);
+                    }
+                    $root = getenv('FDB_BLOBS_DIR') ?: '/var/fdb/blobs';
+                    $path = rtrim($root, '/') . '/' . ltrim($filename, '/');
+                    $data = file_get_contents($path, false, null, max(0, $offset), max(0, $length));
+                    if ($data === false || strlen($data) !== max(0, $length)) {
+                        throw new \RuntimeException('Failed to read granule bytes for load ' . $loadId . ' from ' . $path);
+                    }
+
+                    return $data;
                 }
 
                 public function freeLoad(int $loadId): void
                 {
+                    unset($this->loads[$loadId]);
                 }
             };
 
-            $kvs = $tr->readBlobGranules('bg_read_req:', 'bg_read_req;', 0, null, null, true);
-            self::assertGreaterThanOrEqual(0, count($kvs));
+            $kvs = $tr->readBlobGranules('bg_read_req:', 'bg_read_req;', 0, $loader, null, false);
+            self::assertNotEmpty($kvs);
+            self::assertGreaterThan(0, $loader->loadsCalled, 'the loader must serve granule bytes');
         } catch (FDBException $e) {
             // The default test cluster has no blob store, so the C API
             // reports "Operation is not supported" for granule reads.
@@ -281,11 +304,13 @@ final class BlobGranuleTest extends TestCase
     {
         $db = $this->getDatabase();
         $this->writeSampleData($db, 'bg_summary', 20);
-        $this->blobbifyTrackedRange($db, 'bg_summary:', 'bg_summary;');
+        $this->waitForBlobWorkers();
+        $this->blobbifyTrackedRangeBlocking($db, 'bg_summary:', 'bg_summary;');
 
         $tr = $db->createTransaction();
         try {
             $summaries = $tr->summarizeBlobGranules('bg_summary:', 'bg_summary;')->await();
+            self::assertNotEmpty($summaries);
             foreach ($summaries as $summary) {
                 self::assertGreaterThanOrEqual('bg_summary:', $summary->keyRange->begin);
                 self::assertLessThanOrEqual('bg_summary;', $summary->keyRange->end);
@@ -323,6 +348,20 @@ final class BlobGranuleTest extends TestCase
     }
 
     /**
+     * Blocking variant for tests that assert on materialized granule data:
+     * returns only after the range is durably committed by a worker.
+     */
+    private function blobbifyTrackedRangeBlocking(Database $db, string $begin, string $end): void
+    {
+        // Register the cleanup first, so a failure inside the blocking
+        // call still leaves the range tracked for tearDown.
+        $this->blobRangeCleanups[] = static function () use ($db, $begin, $end): void {
+            $db->unblobbifyRange($begin, $end);
+        };
+        $db->blobbifyRangeBlocking($begin, $end);
+    }
+
+    /**
      * Remove the inactive blob-range keys left by unblobbifyRange().
      *
      * unblobbifyRange() sets the range value to inactive but keeps the key in
@@ -340,6 +379,28 @@ final class BlobGranuleTest extends TestCase
         } catch (\Throwable $e) {
             fwrite(STDERR, 'BlobGranuleTest blob-range clear failed: ' . $e->getMessage() . "\n");
         }
+    }
+
+    /**
+     * Wait until the blob manager has recruited a worker (the compose
+     * stack runs one fdb-blob-worker process). Skip when none appears, so
+     * smaller custom clusters without blob workers keep working.
+     */
+    private function waitForBlobWorkers(): void
+    {
+        $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
+        $deadline = microtime(true) + 60;
+        do {
+            $output = shell_exec(sprintf(
+                "timeout 5 fdbcli -C %s --exec 'status json' 2>/dev/null",
+                escapeshellarg($clusterFile),
+            ));
+            if (is_string($output) && preg_match('/"blob_worker_missing"\s*:\s*false/', $output) === 1) {
+                return;
+            }
+            sleep(2);
+        } while (microtime(true) < $deadline);
+        self::markTestSkipped('No blob worker recruited within 60s (status json still reports blob_worker_missing)');
     }
 
     private function assertBlobRangeMetadataEmpty(): void
@@ -374,7 +435,7 @@ final class BlobGranuleTest extends TestCase
     {
         $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
         $output = (string) shell_exec(
-            "fdbcli -C {$clusterFile} --exec 'configure blob_granules_enabled=1' 2>&1",
+            sprintf("fdbcli -C %s --exec 'configure blob_granules_enabled=1' 2>&1", escapeshellarg($clusterFile)),
         );
         if (
             !str_contains($output, 'committed')
@@ -390,7 +451,7 @@ final class BlobGranuleTest extends TestCase
         $this->configureTenantMode();
         $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
         $output = (string) shell_exec(
-            "fdbcli -C {$clusterFile} --exec 'createtenant {$name}' 2>&1",
+            sprintf("fdbcli -C %s --exec 'createtenant %s' 2>&1", escapeshellarg($clusterFile), escapeshellarg($name)),
         );
         if (!str_contains($output, 'created') && !str_contains($output, 'already exists')) {
             self::markTestSkipped('Could not create tenant: ' . $output);
@@ -401,7 +462,7 @@ final class BlobGranuleTest extends TestCase
     {
         $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
         $output = (string) shell_exec(
-            "fdbcli -C {$clusterFile} --exec 'configure tenant_mode=optional_experimental' 2>&1",
+            sprintf("fdbcli -C %s --exec 'configure tenant_mode=optional_experimental' 2>&1", escapeshellarg($clusterFile)),
         );
         if (
             !str_contains($output, 'committed')
@@ -417,7 +478,7 @@ final class BlobGranuleTest extends TestCase
         $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
         $output = [];
         $exitCode = 0;
-        exec("fdbcli -C {$clusterFile} --exec 'deletetenant {$name}' 2>&1", $output, $exitCode);
+        exec(sprintf("fdbcli -C %s --exec 'deletetenant %s' 2>&1", escapeshellarg($clusterFile), escapeshellarg($name)), $output, $exitCode);
         if ($exitCode !== 0) {
             fwrite(STDERR, 'BlobGranuleTest tenant delete failed (exit ' . $exitCode . '): ' . implode("\n", $output) . "\n");
         }

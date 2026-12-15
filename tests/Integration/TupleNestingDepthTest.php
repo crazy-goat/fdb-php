@@ -12,7 +12,7 @@ use PHPUnit\Framework\TestCase;
  * Integration tests for the explicit nesting-depth bound on the
  * tuple layer (issue #39).
  *
- * These tests run against a live 5-node FoundationDB cluster (see
+ * These tests run against the live compose FoundationDB cluster (see
  * `.github/workflows/ci.yml`). They confirm that:
  *
  *   - a tree packed at the wire-boundary round-trips through the

@@ -11,7 +11,7 @@ use RuntimeException;
 /**
  * Guards the single source of the FDB port numbers (#189).
  *
- * The five `FDB_*_CONTAINER_PORT` values in `.env` are the source of truth:
+ * The six `FDB_*_CONTAINER_PORT` values in `.env` are the source of truth:
  * `docker-compose.yml` references them for every service's `FDB_PORT`, the
  * port-mapping target and default, and the coordinator string, and
  * `bin/host-cluster-file.sh` builds the host-side cluster file from the same
@@ -22,7 +22,7 @@ use RuntimeException;
 final class ComposeFdbPortSingleSourceTest extends TestCase
 {
     /**
-     * The five container port variables in `.env`.
+     * The six container port variables in `.env`.
      *
      * @var list<string>
      */
@@ -32,6 +32,7 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
         'FDB_COORD_3_CONTAINER_PORT',
         'FDB_SERVER_1_CONTAINER_PORT',
         'FDB_SERVER_2_CONTAINER_PORT',
+        'FDB_BLOB_WORKER_CONTAINER_PORT',
     ];
 
     /**
@@ -123,6 +124,7 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
         ['FDB_COORD_3_PORT', 'FDB_COORD_3_CONTAINER_PORT'],
         ['FDB_SERVER_1_PORT', 'FDB_SERVER_1_CONTAINER_PORT'],
         ['FDB_SERVER_2_PORT', 'FDB_SERVER_2_CONTAINER_PORT'],
+        ['FDB_BLOB_WORKER_PORT', 'FDB_BLOB_WORKER_CONTAINER_PORT'],
     ];
 
     #[Test]
@@ -137,7 +139,7 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
                 sprintf('.env must define %s exactly once as a number', $name),
             );
         }
-        self::assertCount(count(self::CONTAINER_PORTS), array_unique($this->envPorts()), 'the five ports must differ');
+        self::assertCount(count(self::CONTAINER_PORTS), array_unique($this->envPorts()), 'the six ports must differ');
     }
 
     #[Test]

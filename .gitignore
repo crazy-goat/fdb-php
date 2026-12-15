@@ -12,3 +12,4 @@ __pycache__/
 /findings.md
 /review.md
 /.env.worktree
+/.fdb-blobs/
