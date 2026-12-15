@@ -11,7 +11,8 @@ use PHPUnit\Framework\TestCase;
 /**
  * Tests for Database::rebootWorker()
  *
- * These tests run on a 5-node FDB cluster (3 coordinators + 2 storage nodes).
+ * These tests run on the compose FDB cluster (3 coordinators, 2 storage
+ * nodes, 1 blob worker).
  * The rebootWorker tests will reboot one storage node and verify cluster remains operational.
  */
 final class RebootWorkerTest extends TestCase

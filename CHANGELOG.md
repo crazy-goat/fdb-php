@@ -15,6 +15,13 @@
   `set -euo pipefail`. A wrong checksum aborts the job without installing.
 
 ### Fixed
+- [#175] The compose stack now runs an `fdb-blob-worker` process (process
+  class `blob_worker`, port `FDB_BLOB_WORKER_CONTAINER_PORT`), so the blob
+  manager recruits a worker and `BlobGranuleTest`'s read/summarize tests
+  execute their success paths with meaningful assertions (non-empty
+  results, loader observed) instead of always skipping. The php service
+  mounts the blob store read-only for the loader. Suite skips on the
+  documented stack drop from 6 to 4.
 - [#172] The compose FDB healthchecks no longer pass on an empty trace log or
   a blob-manager crash loop other than `backup_invalid_url`: each per-service
   check now requires a trace file, a live `fdbserver`, and no fatal
@@ -23,6 +30,7 @@
   `blob_worker_missing` (a failed status call fails the check too). Zero TPS
   without that flag is not grepped; triage it with a separate
   `fdbcli --exec 'status json'` read.
+
 - [#177] `RebootWorkerTest` finds the storage address from live cluster
   status via the admin API; the dead client-status branch, the unbounded
   `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
