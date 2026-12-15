@@ -10,7 +10,8 @@
         }
     ],
     "require": {
-        "php": ">=8.2"
+        "php": ">=8.2",
+        "ext-ffi": "*"
     },
     "require-dev": {
         "friendsofphp/php-cs-fixer": "^3.95",
@@ -19,7 +20,6 @@
         "rector/rector": "2.9.4"
     },
     "suggest": {
-        "ext-ffi": "Required for the native FoundationDB client bindings",
         "ext-gmp": "Optional; required for arbitrary-precision integer support in the tuple layer"
     },
     "autoload": {
