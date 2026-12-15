@@ -15,6 +15,14 @@
   `set -euo pipefail`. A wrong checksum aborts the job without installing.
 
 ### Fixed
+- [#172] The compose FDB healthchecks no longer pass on an empty trace log or
+  a blob-manager crash loop other than `backup_invalid_url`: each per-service
+  check now requires a trace file, a live `fdbserver`, and no fatal
+  `BlobManagerDied` (except the benign `worker_removed`) in the newest trace,
+  and the `fdb-config` check also fails closed when `status json` reports
+  `blob_worker_missing` (a failed status call fails the check too). Zero TPS
+  without that flag is not grepped; triage it with a separate
+  `fdbcli --exec 'status json'` read.
 - [#177] `RebootWorkerTest` finds the storage address from live cluster
   status via the admin API; the dead client-status branch, the unbounded
   `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
