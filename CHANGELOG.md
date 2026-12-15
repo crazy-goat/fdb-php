@@ -21,6 +21,20 @@
   the unbounded `transact()` loop. A recovering cluster now fails the test
   fast with a clear message instead of hanging the suite; the healthy path
   is unchanged.
+- [#172] The compose FDB healthchecks no longer pass on an empty trace log or
+  a blob-manager crash loop other than `backup_invalid_url`: each per-service
+  check now requires a trace file, a live `fdbserver`, and no fatal
+  `BlobManagerDied` (except the benign `worker_removed`) in the newest trace,
+  and the `fdb-config` check also fails closed when `status json` reports
+  `blob_worker_missing` (a failed status call fails the check too). Zero TPS
+  without that flag is not grepped; triage it with a separate
+  `fdbcli --exec 'status json'` read.
+- [#177] `RebootWorkerTest` finds the storage address from live cluster
+  status via the admin API; the dead client-status branch, the unbounded
+  `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
+  fallbacks are gone (also from `ci.yml`). A missing storage process now
+  fails with a clear precondition message before any reboot.
+
 - [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
   blob-range metadata with system-immediate priority before the trait setUp
   (whose normal-priority `clearAll()` would stall on a throttled cluster),

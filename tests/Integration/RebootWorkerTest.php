@@ -39,83 +39,46 @@ final class RebootWorkerTest extends TestCase
     {
         $db = $this->getDatabase();
 
-        // Get cluster status to find a storage node address
-        /** @var array<string, mixed> $statusData */
-        $statusData = $db->getClientStatus(asArray: true);
-
-        // Find a storage node address from the status
+        // Find a storage process from the live cluster status. The admin
+        // status is the same document `fdbcli status json` prints; the
+        // client status has no `cluster` key, so it cannot answer this.
+        $status = $db->admin()->getClusterStatus();
+        $cluster = $status['cluster'] ?? null;
+        $processes = is_array($cluster) ? ($cluster['processes'] ?? null) : null;
+        $expectedProcessCount = is_array($processes) ? count($processes) : 0;
         $storageAddress = null;
-        $expectedProcessCount = 0;
-        $clusterData = $statusData['cluster'] ?? null;
-        if (is_array($clusterData) && isset($clusterData['processes']) && is_array($clusterData['processes'])) {
-            /** @var array<string, array{roles?: list<string>, address?: string}> $processes */
-            $processes = $clusterData['processes'];
-            $expectedProcessCount = count($processes);
+        if (is_array($processes)) {
             foreach ($processes as $process) {
-                // Look for a storage node (has storage role but not coordinator role)
-                /** @var list<string> $roles */
+                if (!is_array($process)) {
+                    continue;
+                }
                 $roles = $process['roles'] ?? [];
-                $hasStorage = in_array('storage', $roles, true);
-                $hasCoordinator = in_array('coordinator', $roles, true);
-                if ($hasStorage && !$hasCoordinator) {
-                    $storageAddress = $process['address'] ?? null;
+                if (!is_array($roles)) {
+                    continue;
+                }
+                $hasStorage = false;
+                $hasCoordinator = false;
+                foreach ($roles as $role) {
+                    if (is_array($role) && isset($role['role'])) {
+                        if ($role['role'] === 'storage') {
+                            $hasStorage = true;
+                        }
+                        if ($role['role'] === 'coordinator') {
+                            $hasCoordinator = true;
+                        }
+                    }
+                }
+                $address = $process['address'] ?? null;
+                if ($hasStorage && !$hasCoordinator && is_string($address)) {
+                    $storageAddress = $address;
                     break;
                 }
             }
         }
 
-        // If we can't find a storage node from status, try to get it from fdbcli
         if ($storageAddress === null) {
-            // Try to get storage node address from fdbcli status
-            $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/app/fdb.cluster';
-            /** @var string|false $statusOutput */
-            $statusOutput = shell_exec("fdbcli -C {$clusterFile} --exec 'status json' 2>&1");
-            if (is_string($statusOutput)) {
-                /** @var mixed $statusData */
-                $statusData = json_decode($statusOutput, true);
-                if (!is_array($statusData)) {
-                    $statusData = [];
-                }
-                $clusterData = $statusData['cluster'] ?? null;
-                if (is_array($clusterData)) {
-                    $processes = $clusterData['processes'] ?? null;
-                    if (is_array($processes)) {
-                        $expectedProcessCount = count($processes);
-                        foreach ($processes as $proc) {
-                            if (!is_array($proc)) {
-                                continue;
-                            }
-                            $roles = $proc['roles'] ?? [];
-                            if (!is_array($roles)) {
-                                continue;
-                            }
-                            $hasStorage = false;
-                            $hasCoordinator = false;
-                            foreach ($roles as $role) {
-                                if (is_array($role) && isset($role['role'])) {
-                                    if ($role['role'] === 'storage') {
-                                        $hasStorage = true;
-                                    }
-                                    if ($role['role'] === 'coordinator') {
-                                        $hasCoordinator = true;
-                                    }
-                                }
-                            }
-                            if ($hasStorage && !$hasCoordinator) {
-                                $addr = $proc['address'] ?? null;
-                                if (is_string($addr)) {
-                                    $storageAddress = $addr;
-                                    break;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            self::fail('No storage process found in cluster status (processes: ' . $expectedProcessCount . '); cannot run the reboot precondition');
         }
-
-        // Fallback to environment variable or default
-        $storageAddress ??= getenv('FDB_REBOOT_TEST_IP') ?: '172.19.0.5:4510';
 
         // Store test data before reboot
         $testKey = 'test/reboot/' . uniqid();
