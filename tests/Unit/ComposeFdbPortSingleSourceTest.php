@@ -160,6 +160,154 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
     }
 
     #[Test]
+    public function phpEntrypointFailsLoudlyWhenTheClusterFileIsNotWritable(): void
+    {
+        $compose = $this->repoFile('docker-compose.yml');
+
+        self::assertStringContainsString(
+            "if ! printf '%s' \"\$\$FDB_CLUSTER_FILE_CONTENTS\" > /app/fdb.cluster; then",
+            $compose,
+            'the php entrypoint must check the cluster-file write (issue #184)',
+        );
+        self::assertStringContainsString(
+            'uid $$(id -u):gid $$(id -g)',
+            $compose,
+            'the diagnostic line must escape the id substitutions for Compose ($$)',
+        );
+        self::assertStringContainsString('cannot write /app/fdb.cluster', $compose);
+
+        $start = strpos($compose, "if ! printf '%s' \"\$\$FDB_CLUSTER_FILE_CONTENTS\" > /app/fdb.cluster; then");
+        self::assertNotFalse($start, 'the guarded write must exist');
+        $block = substr($compose, $start);
+        $execTail = strpos($block, 'exec tail -f /dev/null');
+        self::assertNotFalse($execTail, 'the success path must still exec tail');
+        $block = substr($block, 0, $execTail);
+
+        $stderr = strpos($block, '>&2');
+        $exit = strpos($block, 'exit 1');
+        $fi = strpos($block, "\n        fi\n");
+        self::assertNotFalse($stderr, 'the failure branch must report on stderr');
+        self::assertNotFalse($exit, 'the failure branch must exit 1');
+        self::assertNotFalse($fi, 'the failure branch must close before exec tail');
+        self::assertLessThan($exit, $stderr, 'stderr must be printed before exit 1');
+        self::assertLessThan($fi, $exit, 'exit 1 must be inside the guard, before fi');
+    }
+
+    #[Test]
+    public function phpEntrypointExitsOneWhenTheClusterTargetIsReadOnly(): void
+    {
+        if (\function_exists('posix_geteuid') && posix_geteuid() === 0) {
+            self::markTestSkipped('root can write into a read-only directory');
+        }
+
+        $script = $this->extractPhpEntrypointScript();
+        $dir = sys_get_temp_dir() . '/fdb184-' . getmypid();
+        self::assertTrue(mkdir($dir, 0755));
+        $target = $dir . '/fdb.cluster';
+        $scriptFile = $dir . '/entrypoint.sh';
+        try {
+            self::assertNotFalse(file_put_contents(
+                $scriptFile,
+                str_replace('/app/fdb.cluster', $target, $script),
+            ));
+            chmod($dir, 0555);
+
+            $output = [];
+            $code = 0;
+            exec(
+                'FDB_CLUSTER_FILE_CONTENTS=' . escapeshellarg('docker:docker@127.0.0.1:4500')
+                . ' bash ' . escapeshellarg($scriptFile) . ' 2>&1',
+                $output,
+                $code,
+            );
+
+            self::assertSame(1, $code, 'an unwritable cluster target must exit 1 instead of exec tail');
+            $text = implode("\n", $output);
+            self::assertStringContainsString('cannot write', $text);
+            self::assertStringContainsString('HOST_UID', $text);
+            self::assertFileDoesNotExist($target);
+        } finally {
+            chmod($dir, 0755);
+            @unlink($scriptFile);
+            @unlink($target);
+            @rmdir($dir);
+        }
+    }
+
+    private function extractPhpEntrypointScript(): string
+    {
+        $lines = explode("\n", $this->repoFile('docker-compose.yml'));
+        $guardLine = null;
+        foreach ($lines as $index => $line) {
+            if (str_contains($line, '> /app/fdb.cluster; then')) {
+                $guardLine = $index;
+                break;
+            }
+        }
+        self::assertNotNull($guardLine, 'the php entrypoint guard line must exist');
+
+        $blockStart = null;
+        for ($i = $guardLine; $i >= 0; --$i) {
+            if (preg_match('/^\s*- \|$/', $lines[$i]) === 1) {
+                $blockStart = $i + 1;
+                break;
+            }
+        }
+        self::assertNotNull($blockStart, 'the php entrypoint block scalar must exist');
+
+        $blockLines = [];
+        $indent = null;
+        for ($i = $blockStart; isset($lines[$i]); ++$i) {
+            $line = $lines[$i];
+            if ($line === '') {
+                continue;
+            }
+            if (preg_match('/^(\s+)\S/', $line, $m) !== 1) {
+                break;
+            }
+            $indent ??= $m[1];
+            if (!str_starts_with($line, $indent)) {
+                break;
+            }
+            $blockLines[] = substr($line, \strlen($indent));
+        }
+        self::assertNotEmpty($blockLines, 'the extracted entrypoint script must not be empty');
+
+        return str_replace('$$', '$', implode("\n", $blockLines)) . "\n";
+    }
+
+    #[Test]
+    public function renderedPhpEntrypointKeepsTheIdSubstitutions(): void
+    {
+        $this->requireDockerCompose();
+        $config = $this->composeConfig([]);
+        $entrypoint = $this->service($config, 'php')['entrypoint'] ?? null;
+        self::assertIsArray($entrypoint, 'the php service must define an entrypoint');
+        $parts = [];
+        foreach ($entrypoint as $part) {
+            self::assertIsString($part);
+            $parts[] = $part;
+        }
+        $rendered = implode("\n", $parts);
+
+        self::assertStringContainsString(
+            '$(id -u)',
+            $rendered,
+            'Compose must render $$(id -u) as $(id -u) for the container shell',
+        );
+        self::assertStringContainsString(
+            '$(id -g)',
+            $rendered,
+            'Compose must render $$(id -g) as $(id -g) for the container shell',
+        );
+        self::assertStringNotContainsString(
+            'uid (id -u)',
+            $rendered,
+            'an unescaped $(id -u) would be consumed by Compose interpolation',
+        );
+    }
+
+    #[Test]
     public function fdbHealthchecksRequireTraceLiveProcessAndNoFatalBlobManagerDied(): void
     {
         $compose = $this->repoFile('docker-compose.yml');

@@ -23,9 +23,15 @@ fi
 # shellcheck disable=SC1091
 . ./.lint-tools.env
 
-# Fail before any PHP tool runs, not halfway through the checks.
-if [ ! -f vendor/autoload.php ] || [ ! -f vendor/bin/php-cs-fixer ]; then
-    echo "error: Composer dependencies are missing (vendor/autoload.php or vendor/bin/php-cs-fixer)." >&2
+# Fail before any PHP tool runs, not halfway through the checks. Check every
+# binary this script executes (issue #182): a partial vendor/ tree must fail
+# here with the actionable message, not halfway through a step.
+missing=()
+for required in vendor/autoload.php vendor/bin/php-cs-fixer vendor/bin/rector vendor/bin/phpstan; do
+    [ -f "$required" ] || missing+=("$required")
+done
+if [ "${#missing[@]}" -gt 0 ]; then
+    echo "error: Composer dependencies are missing (${missing[*]})." >&2
     echo "  Run \"composer install\" first (bin/worktree-setup.sh does it in a new worktree)." >&2
     exit 1
 fi

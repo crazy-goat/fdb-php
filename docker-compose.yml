@@ -184,9 +184,12 @@ services:
         ready=0
         start=$$(date +%s)
         while [ "$$ready" -ne 1 ]; do
-          # "unavailable" contains "available", so match the whole sentence.
+          # "unavailable" contains "available", and a degraded cluster prints
+          # "The database is available, but has issues", so match the whole
+          # healthy sentence including its trailing period (-xF). The period
+          # is the discriminator: do not remove it.
           # timeout keeps a blocking status call from stretching the 120 s bound.
-          if timeout 5 fdbcli --exec "status minimal" 2>/dev/null | grep -q "The database is available"; then
+          if timeout 5 fdbcli --exec "status minimal" 2>/dev/null | grep -qxF 'The database is available.'; then
             ready=1
           else
             now=$$(date +%s)
@@ -234,6 +237,8 @@ services:
     # with a separate `fdbcli --exec 'status json'` read of the
     # transactions-per-second values when triaging a throttled cluster.
     healthcheck:
+      # -qxF with the trailing period: a degraded cluster ("...available, but
+      # has issues") must not pass as healthy (issue #171).
       test: ["CMD-SHELL", "test -f /var/fdb/tenant-mode-configured && timeout 3 fdbcli --exec 'status minimal' 2>/dev/null | grep -qxF 'The database is available.' && json=$$(timeout 5 fdbcli --exec 'status json' 2>/dev/null) && [ -n \"$$json\" ] && ! printf '%s' \"$$json\" | grep -qE '\"blob_worker_missing\": *true'"]
       interval: 5s
       timeout: 10s
@@ -264,7 +269,12 @@ services:
       - /bin/bash
       - -c
       - |
-        printf '%s' "$$FDB_CLUSTER_FILE_CONTENTS" > /app/fdb.cluster
+        if ! printf '%s' "$$FDB_CLUSTER_FILE_CONTENTS" > /app/fdb.cluster; then
+          echo "error: cannot write /app/fdb.cluster." >&2
+          echo "The php service runs as uid $$(id -u):gid $$(id -g) (HOST_UID/HOST_GID), which cannot write into the bind-mounted worktree." >&2
+          echo "Export HOST_UID/HOST_GID matching the worktree owner (bin/worktree.sh writes them to .env.worktree), then recreate the service." >&2
+          exit 1
+        fi
         exec tail -f /dev/null
 
 volumes:
