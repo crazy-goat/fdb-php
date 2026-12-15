@@ -122,6 +122,7 @@ final class LintPreflightExecutionTest extends TestCase
         $output = '';
         $deadline = microtime(true) + $timeoutSeconds;
         $timedOut = false;
+        $exitCode = null;
         while (true) {
             $read = [$pipes[1], $pipes[2]];
             $write = null;
@@ -138,6 +139,9 @@ final class LintPreflightExecutionTest extends TestCase
             }
             $status = proc_get_status($process);
             if (!$status['running']) {
+                // Read the exit code here: on PHP 8.2 proc_close() reports
+                // -1 once proc_get_status() has consumed the retval.
+                $exitCode = $status['exitcode'] >= 0 ? $status['exitcode'] : null;
                 break;
             }
             if (microtime(true) >= $deadline) {
@@ -148,7 +152,8 @@ final class LintPreflightExecutionTest extends TestCase
         }
         fclose($pipes[1]);
         fclose($pipes[2]);
-        $exit = proc_close($process);
+        $closeExit = proc_close($process);
+        $exit = $exitCode ?? $closeExit;
 
         if ($timedOut) {
             self::fail('lint.sh exceeded the ' . $timeoutSeconds . 's deadline: ' . $output);
