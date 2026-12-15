@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Changed
+- [#188] The nightly bindingtester workflow no longer configures tenant mode
+  itself; it waits for the `fdb-config` healthcheck, like the ci.yml e2e job.
+  The entrypoint already configures tenant mode before writing the sentinel
+  the healthcheck requires, so the duplicate retry loop could only drift.
+
 ### Fixed
 - [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
   (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
