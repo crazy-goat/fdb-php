@@ -8,6 +8,10 @@
   works without the extension. `ext-ffi` therefore stays a suggestion with a
   clearer message instead of a hard requirement, and the README and the
   getting-started guide document the split. `ext-gmp` stays optional, as before.
+- [#198] `rector.php` uses `withPhpSets()` instead of the deprecated
+  `LevelSetList::UP_TO_PHP_82` set, so Rector runs without deprecation warnings.
+  The resolved PHP level comes from `composer.json` (`>=8.2`); the applied rule
+  sets are unchanged.
 - [#189] The FDB port numbers have a single source: the five `FDB_*_CONTAINER_PORT`
   values in `.env`. `docker-compose.yml` reads them for each service's `FDB_PORT`,
   the port-mapping target and default, and the coordinator string, so changing a port
