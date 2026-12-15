@@ -19,7 +19,7 @@
         "rector/rector": "2.9.4"
     },
     "suggest": {
-        "ext-ffi": "Required for the native FoundationDB client bindings",
+        "ext-ffi": "Required for the native FoundationDB client bindings; the Tuple and Subspace subset works without it",
         "ext-gmp": "Optional; required for arbitrary-precision integer support in the tuple layer"
     },
     "autoload": {

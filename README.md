@@ -28,9 +28,10 @@ A full-featured [FoundationDB](https://www.foundationdb.org/) client for PHP, bu
 ## Requirements
 
 - PHP 8.2+
-- `ext-ffi` — PHP FFI extension
+- `ext-ffi` — PHP FFI extension; required for the database client (the Tuple and
+  Subspace subset works without it)
 - `ext-gmp` — optional; required for arbitrary-precision integers in the tuple layer
-- `libfdb_c` — FoundationDB C client library (`libfdb_c.so` on Linux, `libfdb_c.dylib` on macOS, [install guide](https://apple.github.io/foundationdb/getting-started-linux.html))
+- `libfdb_c` — FoundationDB C client library (database client only) (`libfdb_c.so` on Linux, `libfdb_c.dylib` on macOS, [install guide](https://apple.github.io/foundationdb/getting-started-linux.html))
 
 ## Installation
 
@@ -388,7 +389,7 @@ The development process and the project commands are described in [AGENTS.md](AG
 
 ### Prerequisites
 
-- PHP 8.2+ with `ext-ffi`
+- PHP 8.2+ with `ext-ffi` (the full test suites need it; the Tuple tests also run without it)
 - `ext-gmp` — optional; required for arbitrary-precision integers in the tuple layer
 - Docker + Docker Compose (for integration tests)
 - Composer

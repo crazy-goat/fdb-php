@@ -10,6 +10,11 @@
   `TupleCompareTest`. The GMP-enabled path is unchanged.
 
 ### Changed
+- [#191] `composer.json` now states that `ext-ffi` is required for the native
+  FoundationDB client bindings, while the pure-PHP Tuple and Subspace subset
+  works without the extension. `ext-ffi` therefore stays a suggestion with a
+  clearer message instead of a hard requirement, and the README and the
+  getting-started guide document the split. `ext-gmp` stays optional, as before.
 - [#198] `rector.php` uses `withPhpSets()` instead of the deprecated
   `LevelSetList::UP_TO_PHP_82` set, so Rector runs without deprecation warnings.
   The resolved PHP level comes from `composer.json` (`>=8.2`); the applied rule
