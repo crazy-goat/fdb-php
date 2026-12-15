@@ -3,14 +3,15 @@
 ## [Unreleased]
 
 ### Fixed
-- [#174] `BlobGranuleTest` cleanup hardening: `setUp()` now runs the trait
-  setUp (clears normal data) and clears leftover blob-range metadata so an
-  interrupted run recovers; cleanup failures are logged to STDERR and the
-  `\xff\x02/blobRange/` range is asserted empty after the clear. The
-  dedicated-cluster assumption of the broad clear and the blob manager vs
-  blob workers wording are corrected in `docs/blob-granules.md`.
-
-### Fixed
+- [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
+  blob-range metadata with system-immediate priority before the trait setUp
+  (whose normal-priority `clearAll()` would stall on a throttled cluster),
+  so an interrupted run recovers; cleanup failures are logged to STDERR and
+  the `\xff\x02/blobRange/` range is asserted empty after every clear. This
+  corrects the #160 entry: the clear removes the whole range, not only the
+  metadata the test creates (safe only on the dedicated compose cluster).
+  The blob manager vs blob workers wording is corrected in
+  `docs/blob-granules.md`.
 - [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
   (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
   before any tool runs with the actionable `composer install` message when

@@ -8,6 +8,7 @@ use CrazyGoat\FoundationDB\BlobGranuleLoader;
 use CrazyGoat\FoundationDB\Database;
 use CrazyGoat\FoundationDB\FDBException;
 use CrazyGoat\FoundationDB\KeyRange;
+use CrazyGoat\FoundationDB\RangeOptions;
 use CrazyGoat\FoundationDB\Tenant;
 use CrazyGoat\FoundationDB\Transaction;
 use PHPUnit\Framework\Attributes\Test;
@@ -30,13 +31,16 @@ final class BlobGranuleTest extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+        $this->getDatabase();
+        // Recover from an interrupted previous run (Ctrl-C, killed PHPUnit)
+        // before anything else: leftover blob-range keys throttle normal
+        // transactions to 0, so the system-immediate clear (and its empty
+        // check) must run before the trait's normal-priority clearAll().
+        $this->clearBlobRangeMetadata();
+        $this->assertBlobRangeMetadataEmpty();
         // The trait setUp() clears all normal data before each test; the
         // class override would shadow it without this alias call.
         $this->traitSetUp();
-        // Recover from an interrupted previous run (Ctrl-C, killed PHPUnit)
-        // before enabling granules again; tearDown() alone cannot, because
-        // a killed run never reaches it.
-        $this->clearBlobRangeMetadata();
         $this->enableBlobGranules();
     }
 
@@ -45,21 +49,25 @@ final class BlobGranuleTest extends TestCase
         // Unblobbify even when a test skips or fails: a range left behind on a
         // cluster without blob workers makes ratekeeper set the transaction
         // limits to 0 and degrades the whole stack.
-        foreach (array_reverse($this->blobRangeCleanups) as $cleanup) {
-            try {
-                $cleanup();
-            } catch (\Throwable $e) {
-                // Cleanup failures must stay visible without hiding the test
-                // result of the test that just ran.
-                fwrite(STDERR, 'BlobGranuleTest cleanup failed: ' . $e->getMessage() . "\n");
+        try {
+            foreach (array_reverse($this->blobRangeCleanups) as $cleanup) {
+                try {
+                    $cleanup();
+                } catch (\Throwable $e) {
+                    // Cleanup failures must stay visible without hiding the test
+                    // result of the test that just ran.
+                    fwrite(STDERR, 'BlobGranuleTest cleanup failed: ' . $e->getMessage() . "\n");
+                }
             }
+            $this->blobRangeCleanups = [];
+            $this->clearBlobRangeMetadata();
+            $this->assertBlobRangeMetadataEmpty();
+        } finally {
+            // The empty-range assert above throws on a failed cleanup; the
+            // remaining cleanup must still run.
+            $this->cleanupDatabase();
+            parent::tearDown();
         }
-        $this->blobRangeCleanups = [];
-        $this->clearBlobRangeMetadata();
-        $this->assertBlobRangeMetadataEmpty();
-
-        $this->cleanupDatabase();
-        parent::tearDown();
     }
 
     #[Test]
@@ -192,8 +200,10 @@ final class BlobGranuleTest extends TestCase
             if ($tenantBlobbified && $tenant instanceof Tenant) {
                 try {
                     $tenant->unblobbifyRange($begin, $end);
-                } catch (\Throwable) {
-                    // Tenant cleanup must not hide the test result.
+                } catch (\Throwable $e) {
+                    // Tenant cleanup must not hide the test result, but the
+                    // failure must stay visible.
+                    fwrite(STDERR, 'BlobGranuleTest tenant cleanup failed: ' . $e->getMessage() . "\n");
                 }
             }
             $this->deleteTenantViaFdbcli($name);
@@ -329,8 +339,11 @@ final class BlobGranuleTest extends TestCase
     private function assertBlobRangeMetadataEmpty(): void
     {
         $remaining = $this->getDatabase()->transact(static function (Transaction $tr): int {
-            $tr->options()->setAccessSystemKeys();
-            $range = $tr->getRange("\xff\x02/blobRange/", "\xff\x02/blobRange0");
+            // System-immediate priority like the clear: with the default
+            // priority a throttled cluster would stall this read forever
+            // exactly when keys remain. The limit keeps it a presence check.
+            $tr->options()->setAccessSystemKeys()->setPrioritySystemImmediate();
+            $range = $tr->getRange("\xff\x02/blobRange/", "\xff\x02/blobRange0", new RangeOptions(limit: 1));
 
             $count = 0;
             foreach ($range as $rangeKey) {
@@ -396,6 +409,11 @@ final class BlobGranuleTest extends TestCase
     private function deleteTenantViaFdbcli(string $name): void
     {
         $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
-        shell_exec("fdbcli -C {$clusterFile} --exec 'deletetenant {$name}' 2>&1");
+        $output = [];
+        $exitCode = 0;
+        exec("fdbcli -C {$clusterFile} --exec 'deletetenant {$name}' 2>&1", $output, $exitCode);
+        if ($exitCode !== 0) {
+            fwrite(STDERR, 'BlobGranuleTest tenant delete failed (exit ' . $exitCode . '): ' . implode("\n", $output) . "\n");
+        }
     }
 }
