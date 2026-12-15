@@ -39,8 +39,9 @@ trait DatabaseCleanupTrait
         // This helps if test fails in the middle
         try {
             $this->getDatabase()->clearAll();
-        } catch (\Exception) {
-            // Ignore cleanup errors in tearDown
+        } catch (\Exception $e) {
+            // Cleanup errors must not hide the test result, but stay visible.
+            fwrite(STDERR, 'DatabaseCleanupTrait clearAll failed: ' . $e->getMessage() . "\n");
         }
     }
 }
