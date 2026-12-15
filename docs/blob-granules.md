@@ -190,9 +190,15 @@ cluster where blob granules cannot be enabled at all, `enableBlobGranules()`
 skips the entire class with `Could not enable blob granules`.
 
 The class removes every range it creates in `tearDown()`, including skip and
-failure paths. `unblobbifyRange()` alone is not enough: it marks the range
-inactive but leaves its key in FDB's `\xff\x02/blobRange/` system range, and
-ratekeeper's `checkAnyBlobRanges()` treats any key there as an active range.
-On a cluster without blob workers that sets the transaction limit to 0, so the
-cleanup also clears the inactive range metadata. A completed test run leaves
-no blob ranges behind on the no-worker compose cluster.
+failure paths, and clears the metadata again at the start of `setUp()` so an
+interrupted run recovers. `unblobbifyRange()` alone is not enough: it marks
+the range inactive but leaves its key in FDB's `\xff\x02/blobRange/` system
+range, and ratekeeper's `checkAnyBlobRanges()` counts any key there as an
+active range (the stored value stays inactive). On a cluster without blob
+workers that sets the transaction limit to 0, so the cleanup also clears the
+inactive range metadata and then asserts the range is empty. The clear
+removes the whole `\xff\x02/blobRange/` range, not only ranges this class
+created; that is safe only on the dedicated compose cluster, where this
+class is the only creator of blob ranges and the suite runs sequentially. On
+a shared cluster the clear would delete other actors' metadata. A completed
+test run leaves no blob ranges behind on the no-worker compose cluster.
