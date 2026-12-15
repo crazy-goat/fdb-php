@@ -20,7 +20,7 @@ printf '%s\n' "${FDB_CLUSTER_FILE_CONTENTS:?FDB_CLUSTER_FILE_CONTENTS is require
 
 # `hostname -i` can be empty or list several addresses; both make fdbserver
 # fail later with a confusing address error, so validate it here.
-addresses=$(hostname -i)
+addresses=$(hostname -i) || true
 public_ip=$(printf '%s' "$addresses" | awk '{print $1}')
 address_count=$(printf '%s' "$addresses" | awk '{count += NF} END {print count + 0}')
 if [ -z "$public_ip" ]; then
@@ -36,7 +36,7 @@ fi
 # The default file:///var/fdb/blobs/ is the shared fdb-blobs volume mount.
 bg_url="${FDB_BG_URL:-file:///var/fdb/blobs/}"
 case "$bg_url" in
-    file://*)
+    file:///*)
         mkdir -p "${bg_url#file://}"
         ;;
     *)
