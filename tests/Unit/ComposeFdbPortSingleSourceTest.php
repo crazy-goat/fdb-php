@@ -35,6 +35,40 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
     ];
 
     /**
+     * Backup path of `.env.worktree` while it is hidden from the script.
+     */
+    private ?string $worktreeEnvBackup = null;
+
+    /**
+     * Hide `.env.worktree` for the duration of each test.
+     *
+     * `bin/worktree.sh` writes random free host ports there, and
+     * `bin/host-cluster-file.sh` loads the file when it exists. Without this
+     * isolation the host-cluster tests print the worktree host ports instead
+     * of the `.env` values they assert (issue #200). CI checkouts have no
+     * `.env.worktree`, which hid the defect there.
+     */
+    protected function setUp(): void
+    {
+        $worktreeEnv = $this->root() . '/.env.worktree';
+        if (!is_file($worktreeEnv)) {
+            return;
+        }
+        $backup = $worktreeEnv . '.phpunit-bak';
+        self::assertFileDoesNotExist($backup, 'stale .env.worktree backup from an interrupted run; remove it by hand');
+        self::assertTrue(rename($worktreeEnv, $backup), 'unable to hide .env.worktree for the test');
+        $this->worktreeEnvBackup = $backup;
+    }
+
+    protected function tearDown(): void
+    {
+        if ($this->worktreeEnvBackup !== null) {
+            rename($this->worktreeEnvBackup, $this->root() . '/.env.worktree');
+            $this->worktreeEnvBackup = null;
+        }
+    }
+
+    /**
      * Host override variable and the container port it defaults to.
      *
      * @var array<int, array{string, string}>
