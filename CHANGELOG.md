@@ -8,6 +8,12 @@
   The entrypoint already configures tenant mode before writing the sentinel
   the healthcheck requires, so the duplicate retry loop could only drift.
 
+### Security
+- [#180] The three CI jobs now verify the FoundationDB client `.deb` against
+  the SHA-256 pinned in `.fdb-client.env` (single source next to
+  `.lint-tools.env`) before `dpkg -i`, and each install block starts with
+  `set -euo pipefail`. A wrong checksum aborts the job without installing.
+
 ### Fixed
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
