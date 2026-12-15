@@ -160,6 +160,68 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
     }
 
     #[Test]
+    public function fdbHealthchecksRequireTraceLiveProcessAndNoFatalBlobManagerDied(): void
+    {
+        $compose = $this->repoFile('docker-compose.yml');
+
+        self::assertStringContainsString(
+            'c=$$(ls -t /var/fdb/logs/*.xml',
+            $compose,
+            'the per-service healthcheck must require a trace file (issue #172)',
+        );
+        self::assertStringContainsString(
+            '$$d/comm',
+            $compose,
+            'the liveness scan must read comm files under /proc with Compose escaping',
+        );
+        self::assertStringContainsString(
+            '= \"fdbserver\"',
+            $compose,
+            'the service is healthy only while an fdbserver process is live',
+        );
+        self::assertStringContainsString(
+            'tail -n 1); [ -z \"$$last\" ] || printf \'%s\' \"$$last\" | grep -q \'Error=\"worker_removed\"\'',
+            $compose,
+            'only the last BlobManagerDied event counts; worker_removed is benign',
+        );
+        self::assertStringContainsString(
+            'blob_worker_missing',
+            $compose,
+            'the fdb-config healthcheck must fail on blob_worker_missing',
+        );
+    }
+
+    #[Test]
+    public function renderedFdbHealthcheckKeepsTheTraceGuard(): void
+    {
+        $this->requireDockerCompose();
+        $config = $this->composeConfig([]);
+        $service = $this->service($config, 'fdb-server-1');
+        $healthcheck = $service['healthcheck'] ?? null;
+        self::assertIsArray($healthcheck);
+        $test = $healthcheck['test'] ?? null;
+        self::assertIsArray($test, 'fdb-server-1 must define a healthcheck test');
+        $parts = [];
+        foreach ($test as $part) {
+            self::assertIsString($part);
+            $parts[] = $part;
+        }
+        $rendered = implode("\n", $parts);
+
+        self::assertStringContainsString('BlobManagerDied', $rendered);
+        self::assertStringNotContainsString(
+            'backup_invalid_url',
+            $rendered,
+            'the old single-string grep is gone (issue #172)',
+        );
+        self::assertStringContainsString(
+            'c=$$(ls -t',
+            $rendered,
+            'Compose config keeps the $$ escape; the container receives a single $',
+        );
+    }
+
+    #[Test]
     public function coordinatorStringIsBuiltFromContainerPortVariables(): void
     {
         self::assertStringContainsString(
