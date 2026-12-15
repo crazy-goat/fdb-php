@@ -22,6 +22,11 @@
   results, loader observed) instead of always skipping. The php service
   mounts the blob store read-only for the loader. Suite skips on the
   documented stack drop from 6 to 4.
+- [#177] `RebootWorkerTest` finds the storage address from live cluster
+  status via the admin API; the dead client-status branch, the unbounded
+  `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
+  fallbacks are gone (also from `ci.yml`). A missing storage process now
+  fails with a clear precondition message before any reboot.
 - [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
   blob-range metadata with system-immediate priority before the trait setUp
   (whose normal-priority `clearAll()` would stall on a throttled cluster),

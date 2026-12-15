@@ -94,11 +94,11 @@ command on Linux x86_64, `brew install` on macOS) when a tool is missing or olde
   `bin/worktree.sh` writes both to `.env.worktree`; a user whose UID/GID is not 1000 and
   who runs `docker compose up -d` without loading that file must export `HOST_UID` and
   `HOST_GID` first (CI sets them from `id -u`/`id -g`).
-- CI (`e2e-tests`) starts the cluster with the default ports, writes the host-side cluster
-  file by calling `bin/host-cluster-file.sh` (the same values the compose stack uses) and
-  sets `FDB_REBOOT_TEST_IP` to the container address of `fdb-server-1` with the configured
-  server port from `.env`.
-- Integration tests read `FDB_CLUSTER_FILE` and `FDB_REBOOT_TEST_IP` from the environment.
+- CI (`e2e-tests`) starts the cluster with the default ports and writes the host-side
+  cluster file by calling `bin/host-cluster-file.sh` (the same values the compose stack
+  uses). `RebootWorkerTest` reads the storage address from live cluster status; CI
+exports no reboot address.
+- Integration tests read `FDB_CLUSTER_FILE` from the environment.
 - The binding tester (`make bindingtester`, see `docs/bindingtester.md`) runs nightly in
   `.github/workflows/bindingtester.yml`. It is not part of `ci-ok`.
 
