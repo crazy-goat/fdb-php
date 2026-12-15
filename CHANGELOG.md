@@ -2,6 +2,13 @@
 
 ## [Unreleased]
 
+### Fixed
+- [#192] The Unit suite now passes on a PHP build without `ext-gmp`: the
+  GMP-dependent tuple cases (PHP_INT_MIN round-trip and data set, the
+  PHP_INT_MIN comparison, and the whole boundary-integer class) skip with a
+  clear message instead of erroring, following the existing skip in
+  `TupleCompareTest`. The GMP-enabled path is unchanged.
+
 ### Changed
 - [#198] `rector.php` uses `withPhpSets()` instead of the deprecated
   `LevelSetList::UP_TO_PHP_82` set, so Rector runs without deprecation warnings.
