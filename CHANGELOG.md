@@ -3,6 +3,13 @@
 ## [Unreleased]
 
 ### Fixed
+- [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
+  whole healthy sentence `The database is available.` including its trailing
+  period (`grep -qxF`), so a degraded cluster ("available, but has issues")
+  no longer passes as healthy. Sites: `docker-compose.yml` (wait loop and
+  healthcheck) and both workflow availability waits.
+
+### Fixed
 - [#192] The Unit suite now passes on a PHP build without `ext-gmp`: the
   GMP-dependent tuple cases (PHP_INT_MIN round-trip and data set, the
   PHP_INT_MIN comparison, and the whole boundary-integer class) skip with a

@@ -178,9 +178,12 @@ services:
         ready=0
         start=$$(date +%s)
         while [ "$$ready" -ne 1 ]; do
-          # "unavailable" contains "available", so match the whole sentence.
+          # "unavailable" contains "available", and a degraded cluster prints
+          # "The database is available, but has issues", so match the whole
+          # healthy sentence including its trailing period (-xF). The period
+          # is the discriminator: do not remove it.
           # timeout keeps a blocking status call from stretching the 120 s bound.
-          if timeout 5 fdbcli --exec "status minimal" 2>/dev/null | grep -q "The database is available"; then
+          if timeout 5 fdbcli --exec "status minimal" 2>/dev/null | grep -qxF 'The database is available.'; then
             ready=1
           else
             now=$$(date +%s)
@@ -218,7 +221,9 @@ services:
         fdbcli --exec "status"
         exec tail -f /dev/null
     healthcheck:
-      test: ["CMD-SHELL", "test -f /var/fdb/tenant-mode-configured && timeout 4 fdbcli --exec 'status minimal' 2>/dev/null | grep -q 'The database is available'"]
+      # -qxF with the trailing period: a degraded cluster ("...available, but
+      # has issues") must not pass as healthy (issue #171).
+      test: ["CMD-SHELL", "test -f /var/fdb/tenant-mode-configured && timeout 4 fdbcli --exec 'status minimal' 2>/dev/null | grep -qxF 'The database is available.'"]
       interval: 5s
       timeout: 5s
       retries: 24
