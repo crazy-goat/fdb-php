@@ -2,17 +2,34 @@
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-15
+
 ### Changed
 - [#188] The nightly bindingtester workflow no longer configures tenant mode
   itself; it waits for the `fdb-config` healthcheck, like the ci.yml e2e job.
   The entrypoint already configures tenant mode before writing the sentinel
   the healthcheck requires, so the duplicate retry loop could only drift.
-
-### Security
-- [#180] The three CI jobs now verify the FoundationDB client `.deb` against
-  the SHA-256 pinned in `.fdb-client.env` (single source next to
-  `.lint-tools.env`) before `dpkg -i`, and each install block starts with
-  `set -euo pipefail`. A wrong checksum aborts the job without installing.
+- [#173] `docker/fdb/start-fdb.sh` now validates the `hostname -i` public
+  address (empty or multiple addresses fail with a clear message), creates
+  the directory of a custom `FDB_BG_URL=file:///...` path and rejects other
+  URLs, documents that host networking is unsupported, and the
+  `silently ignored` wording is corrected to `ignored with a warning` in
+  the script and `docs/blob-granules.md`.
+- [#191] `composer.json` now states that `ext-ffi` is required for the native
+  FoundationDB client bindings, while the pure-PHP Tuple and Subspace subset
+  works without the extension. `ext-ffi` therefore stays a suggestion with a
+  clearer message instead of a hard requirement, and the README and the
+  getting-started guide document the split. `ext-gmp` stays optional, as before.
+- [#198] `rector.php` uses `withPhpSets()` instead of the deprecated
+  `LevelSetList::UP_TO_PHP_82` set, so Rector runs without deprecation warnings.
+  The resolved PHP level comes from `composer.json` (`>=8.2`); the applied rule
+  sets are unchanged.
+- [#189] The FDB port numbers have a single source: the five `FDB_*_CONTAINER_PORT`
+  values in `.env`. `docker-compose.yml` reads them for each service's `FDB_PORT`,
+  the port-mapping target and default, and the coordinator string, so changing a port
+  in one place updates the service env, the host mapping and the cluster string
+  together. `bin/host-cluster-file.sh` prints the host-side cluster file from the
+  same values for host-side test runs.
 
 ### Fixed
 - [#205] `LintPreflightExecutionTest` executes `bin/lint.sh` against a
@@ -82,28 +99,11 @@
   `bin/host-cluster-file.sh` output and failed three tests locally, while CI
   (no such file) stayed green.
 
-### Changed
-- [#173] `docker/fdb/start-fdb.sh` now validates the `hostname -i` public
-  address (empty or multiple addresses fail with a clear message), creates
-  the directory of a custom `FDB_BG_URL=file:///...` path and rejects other
-  URLs, documents that host networking is unsupported, and the
-  `silently ignored` wording is corrected to `ignored with a warning` in
-  the script and `docs/blob-granules.md`.
-- [#191] `composer.json` now states that `ext-ffi` is required for the native
-  FoundationDB client bindings, while the pure-PHP Tuple and Subspace subset
-  works without the extension. `ext-ffi` therefore stays a suggestion with a
-  clearer message instead of a hard requirement, and the README and the
-  getting-started guide document the split. `ext-gmp` stays optional, as before.
-- [#198] `rector.php` uses `withPhpSets()` instead of the deprecated
-  `LevelSetList::UP_TO_PHP_82` set, so Rector runs without deprecation warnings.
-  The resolved PHP level comes from `composer.json` (`>=8.2`); the applied rule
-  sets are unchanged.
-- [#189] The FDB port numbers have a single source: the five `FDB_*_CONTAINER_PORT`
-  values in `.env`. `docker-compose.yml` reads them for each service's `FDB_PORT`,
-  the port-mapping target and default, and the coordinator string, so changing a port
-  in one place updates the service env, the host mapping and the cluster string
-  together. `bin/host-cluster-file.sh` prints the host-side cluster file from the
-  same values for host-side test runs.
+### Security
+- [#180] The three CI jobs now verify the FoundationDB client `.deb` against
+  the SHA-256 pinned in `.fdb-client.env` (single source next to
+  `.lint-tools.env`) before `dpkg -i`, and each install block starts with
+  `set -euo pipefail`. A wrong checksum aborts the job without installing.
 
 ## [1.2.1] - 2026-11-06
 
