@@ -3,12 +3,11 @@
 ## [Unreleased]
 
 ### Changed
-- [#191] `composer.json` now requires `ext-ffi` instead of suggesting it. The
-  native client cannot open a database without the FFI extension, so installs on
-  PHP builds without FFI now fail at install time instead of at first use.
-  `ext-gmp` stays optional, as before.
-
-### Changed
+- [#191] `composer.json` now states that `ext-ffi` is required for the native
+  FoundationDB client bindings, while the pure-PHP Tuple and Subspace subset
+  works without the extension. `ext-ffi` therefore stays a suggestion with a
+  clearer message instead of a hard requirement, and the README and the
+  getting-started guide document the split. `ext-gmp` stays optional, as before.
 - [#189] The FDB port numbers have a single source: the five `FDB_*_CONTAINER_PORT`
   values in `.env`. `docker-compose.yml` reads them for each service's `FDB_PORT`,
   the port-mapping target and default, and the coordinator string, so changing a port

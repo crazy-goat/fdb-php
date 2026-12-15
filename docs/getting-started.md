@@ -6,7 +6,8 @@ This guide will help you get up and running with the FoundationDB PHP client lib
 
 Before you begin, ensure you have the following:
 
-- **PHP 8.2+** with the `ext-ffi` extension enabled
+- **PHP 8.2+** with the `ext-ffi` extension enabled (required for the database
+  client; the Tuple/Subspace subset works without it)
 - **ext-gmp** (optional, but recommended for arbitrary-precision integers in the tuple layer)
 - **FoundationDB server** (for running operations)
 - **libfdb_c** (FoundationDB C client library: `libfdb_c.so` on Linux,
