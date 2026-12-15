@@ -28,7 +28,8 @@ store, so it does not crash-loop. `docker/fdb/start-fdb.sh` starts every
 `docker compose down -v` removes that volume together with the server data.
 
 The knob name is **lowercase**: `--knob-bg_url` works, while `--knob-BG_URL`
-is silently ignored. An ignored URL brings back the crash loop:
+is ignored with a warning (FDB prints `WARNING: Invalid knob option
+'BG_URL'`). An ignored URL brings back the crash loop:
 
 ```text
 BlobManagerDied Error="backup_invalid_url" ErrorDescription="Backup Container URL invalid"

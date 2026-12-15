@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Changed
+- [#173] `docker/fdb/start-fdb.sh` now validates the `hostname -i` public
+  address (empty or multiple addresses fail with a clear message), creates
+  the directory of a custom `FDB_BG_URL=file://...` and rejects non-file
+  URLs, documents that host networking is unsupported, and the
+  `silently ignored` wording is corrected to `ignored with a warning` in
+  the script and `docs/blob-granules.md`.
+
 ### Fixed
 - [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
   (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
