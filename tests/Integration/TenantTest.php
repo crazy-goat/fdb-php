@@ -10,11 +10,13 @@ use PHPUnit\Framework\TestCase;
 
 final class TenantTest extends TestCase
 {
-    use DatabaseCleanupTrait;
+    use DatabaseCleanupTrait {
+        setUp as traitSetUp;
+    }
 
     protected function setUp(): void
     {
-        parent::setUp();
+        $this->traitSetUp();
         $this->configureTenantMode();
     }
 

@@ -30,7 +30,6 @@ final class BlobGranuleTest extends TestCase
 
     protected function setUp(): void
     {
-        parent::setUp();
         $this->getDatabase();
         // Recover from an interrupted previous run (Ctrl-C, killed PHPUnit)
         // before anything else: leftover blob-range keys throttle normal
@@ -38,8 +37,8 @@ final class BlobGranuleTest extends TestCase
         // check) must run before the trait's normal-priority clearAll().
         $this->clearBlobRangeMetadata();
         $this->assertBlobRangeMetadataEmpty();
-        // The trait setUp() clears all normal data before each test; the
-        // class override would shadow it without this alias call.
+        // The trait setUp() runs the bounded availability probe + clear
+        // (#178); the class override would shadow it without this alias call.
         $this->traitSetUp();
         $this->enableBlobGranules();
     }

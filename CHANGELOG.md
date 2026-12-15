@@ -19,6 +19,13 @@
   scratch stub `vendor/` tree with stub lint tools: removing any of the
   four preflight entries now fails CI at the guard instead of passing
   unnoticed. Each removal was mutation-checked.
+- [#178] `DatabaseCleanupTrait` bounds the per-test cleanup: a 1-second-
+  timeout availability probe (30 s max) runs before the clear, and the
+  clear itself uses a 5-second transaction timeout with one retry outside
+  the unbounded `transact()` loop. A recovering cluster now fails the test
+  fast with a clear message instead of hanging the suite; the healthy path
+  is unchanged.
+
 - [#175] The compose stack now runs an `fdb-blob-worker` process (process
   class `blob_worker`, port `FDB_BLOB_WORKER_CONTAINER_PORT`), so the blob
   manager recruits a worker and `BlobGranuleTest`'s read/summarize tests
@@ -41,6 +48,7 @@
   `fdbcli` fallback and the hard-coded `172.19.0.5:4510` / `FDB_REBOOT_TEST_IP`
   fallbacks are gone (also from `ci.yml`). A missing storage process now
   fails with a clear precondition message before any reboot.
+
 - [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
   blob-range metadata with system-immediate priority before the trait setUp
   (whose normal-priority `clearAll()` would stall on a throttled cluster),

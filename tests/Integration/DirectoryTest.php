@@ -14,13 +14,15 @@ use PHPUnit\Framework\TestCase;
 
 final class DirectoryTest extends TestCase
 {
-    use DatabaseCleanupTrait;
+    use DatabaseCleanupTrait {
+        setUp as traitSetUp;
+    }
 
     private DirectoryLayer $dir;
 
     protected function setUp(): void
     {
-        parent::setUp();
+        $this->traitSetUp();
         $this->dir = new DirectoryLayer();
     }
 
