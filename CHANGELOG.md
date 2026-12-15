@@ -2,14 +2,22 @@
 
 ## [Unreleased]
 
+### Changed
+- [#188] The nightly bindingtester workflow no longer configures tenant mode
+  itself; it waits for the `fdb-config` healthcheck, like the ci.yml e2e job.
+  The entrypoint already configures tenant mode before writing the sentinel
+  the healthcheck requires, so the duplicate retry loop could only drift.
+
 ### Fixed
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")
   no longer passes as healthy. Sites: `docker-compose.yml` (wait loop and
   healthcheck) and both workflow availability waits.
-
-### Fixed
+- [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
+  (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
+  before any tool runs with the actionable `composer install` message when
+  any of them is missing, instead of failing halfway through a step.
 - [#192] The Unit suite now passes on a PHP build without `ext-gmp`: the
   GMP-dependent tuple cases (PHP_INT_MIN round-trip and data set, the
   PHP_INT_MIN comparison, and the whole boundary-integer class) skip with a
