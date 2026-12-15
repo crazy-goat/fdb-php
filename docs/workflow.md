@@ -72,7 +72,7 @@ The script also:
 
 - creates empty `findings.md` and `review.md` (both gitignored),
 - writes `.env.worktree` with a unique `COMPOSE_PROJECT_NAME` and a free host port for
-  every `${..._PORT:-N}` variable found in a compose file,
+  every `${..._PORT:-N}` or `${..._PORT:-${OTHER}}` variable found in a compose file,
 - runs the repo's optional `bin/worktree-setup.sh` (install dependencies, start test
   containers, and so on).
 
@@ -212,7 +212,8 @@ bin/worktree-done.sh <issue-number>     # from the main checkout
 The script stops the worktree's containers (`docker compose down -v`), runs the optional
 `bin/worktree-teardown.sh`, removes the worktree, switches the main checkout to the default
 branch, pulls it, and deletes the local branch. `findings.md` and `review.md` disappear
-with the worktree, so run this only after step 7.
+with the worktree, so run this only after step 7. If Compose cannot stop the containers,
+the script exits non-zero and keeps the worktree.
 
 ## Worktree-safe repositories
 
