@@ -282,6 +282,15 @@ final class TupleCompareTest extends TestCase
     public function compareLargeIntegers(): void
     {
         self::assertSame(-1, Tuple::compare([PHP_INT_MAX - 1], [PHP_INT_MAX]));
+    }
+
+    #[Test]
+    public function comparePhpIntMin(): void
+    {
+        if (!extension_loaded('gmp')) {
+            self::markTestSkipped('GMP extension required');
+        }
+
         self::assertSame(-1, Tuple::compare([PHP_INT_MIN], [PHP_INT_MIN + 1]));
     }
 

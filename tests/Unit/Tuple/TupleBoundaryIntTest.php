@@ -17,6 +17,13 @@ use PHPUnit\Framework\TestCase;
  */
 final class TupleBoundaryIntTest extends TestCase
 {
+    protected function setUp(): void
+    {
+        if (!extension_loaded('gmp')) {
+            self::markTestSkipped('GMP extension required');
+        }
+    }
+
     /** @return iterable<string, array{0: string, 1: string}> */
     public static function boundaryProvider(): iterable
     {

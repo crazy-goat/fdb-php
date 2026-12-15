@@ -2,11 +2,26 @@
 
 ## [Unreleased]
 
+### Changed
+- [#188] The nightly bindingtester workflow no longer configures tenant mode
+  itself; it waits for the `fdb-config` healthcheck, like the ci.yml e2e job.
+  The entrypoint already configures tenant mode before writing the sentinel
+  the healthcheck requires, so the duplicate retry loop could only drift.
+
 ### Fixed
 - [#184] The `php` compose entrypoint now fails with a clear message naming
   `HOST_UID`/`HOST_GID` when it cannot write `/app/fdb.cluster`, instead of
   starting a container without a cluster file when the service UID/GID does
   not match the bind-mount owner.
+- [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
+  (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
+  before any tool runs with the actionable `composer install` message when
+  any of them is missing, instead of failing halfway through a step.
+- [#192] The Unit suite now passes on a PHP build without `ext-gmp`: the
+  GMP-dependent tuple cases (PHP_INT_MIN round-trip and data set, the
+  PHP_INT_MIN comparison, and the whole boundary-integer class) skip with a
+  clear message instead of erroring, following the existing skip in
+  `TupleCompareTest`. The GMP-enabled path is unchanged.
 - [#200] `ComposeFdbPortSingleSourceTest` hides `.env.worktree` for the duration
   of its runs, so the host-cluster tests also pass inside a worktree created by
   `bin/worktree.sh`. The random host ports written there previously leaked into
