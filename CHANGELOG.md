@@ -9,6 +9,10 @@
   the healthcheck requires, so the duplicate retry loop could only drift.
 
 ### Fixed
+- [#184] The `php` compose entrypoint now fails with a clear message naming
+  `HOST_UID`/`HOST_GID` when it cannot write `/app/fdb.cluster`, instead of
+  starting a container without a cluster file when the service UID/GID does
+  not match the bind-mount owner.
 - [#182] `bin/lint.sh` preflight now checks all three PHP tool binaries
   (`php-cs-fixer`, `rector`, `phpstan`) plus `vendor/autoload.php`, and fails
   before any tool runs with the actionable `composer install` message when

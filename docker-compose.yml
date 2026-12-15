@@ -248,7 +248,12 @@ services:
       - /bin/bash
       - -c
       - |
-        printf '%s' "$$FDB_CLUSTER_FILE_CONTENTS" > /app/fdb.cluster
+        if ! printf '%s' "$$FDB_CLUSTER_FILE_CONTENTS" > /app/fdb.cluster; then
+          echo "error: cannot write /app/fdb.cluster." >&2
+          echo "The php service runs as uid $$(id -u):gid $$(id -g) (HOST_UID/HOST_GID), which cannot write into the bind-mounted worktree." >&2
+          echo "Export HOST_UID/HOST_GID matching the worktree owner (bin/worktree.sh writes them to .env.worktree), then recreate the service." >&2
+          exit 1
+        fi
         exec tail -f /dev/null
 
 volumes:
