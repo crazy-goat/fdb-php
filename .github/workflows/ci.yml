@@ -44,7 +44,12 @@ jobs:
 
       - name: Install FoundationDB client library
         run: |
-          wget -q "https://github.com/apple/foundationdb/releases/download/7.3.75/foundationdb-clients_7.3.75-1_amd64.deb" -O /tmp/fdb-clients.deb
+          set -euo pipefail
+          # shellcheck source=.fdb-client.env
+          # shellcheck disable=SC1091
+          . ./.fdb-client.env
+          wget -q "https://github.com/apple/foundationdb/releases/download/${FDB_CLIENT_VERSION}/foundationdb-clients_${FDB_CLIENT_VERSION}-1_amd64.deb" -O /tmp/fdb-clients.deb
+          printf '%s  %s\n' "$FDB_CLIENT_SHA256" /tmp/fdb-clients.deb | sha256sum -c -
           sudo dpkg -i /tmp/fdb-clients.deb
 
       - name: Install dependencies
@@ -114,7 +119,12 @@ jobs:
       # on the declared minimum (PHP 8.2), not only on the newest version.
       - name: Install FoundationDB client library
         run: |
-          wget -q "https://github.com/apple/foundationdb/releases/download/7.3.75/foundationdb-clients_7.3.75-1_amd64.deb" -O /tmp/fdb-clients.deb
+          set -euo pipefail
+          # shellcheck source=.fdb-client.env
+          # shellcheck disable=SC1091
+          . ./.fdb-client.env
+          wget -q "https://github.com/apple/foundationdb/releases/download/${FDB_CLIENT_VERSION}/foundationdb-clients_${FDB_CLIENT_VERSION}-1_amd64.deb" -O /tmp/fdb-clients.deb
+          printf '%s  %s\n' "$FDB_CLIENT_SHA256" /tmp/fdb-clients.deb | sha256sum -c -
           sudo dpkg -i /tmp/fdb-clients.deb
 
       - name: Install dependencies
@@ -175,7 +185,12 @@ jobs:
 
       - name: Install FoundationDB client library
         run: |
-          wget -q "https://github.com/apple/foundationdb/releases/download/7.3.75/foundationdb-clients_7.3.75-1_amd64.deb" -O /tmp/fdb-clients.deb
+          set -euo pipefail
+          # shellcheck source=.fdb-client.env
+          # shellcheck disable=SC1091
+          . ./.fdb-client.env
+          wget -q "https://github.com/apple/foundationdb/releases/download/${FDB_CLIENT_VERSION}/foundationdb-clients_${FDB_CLIENT_VERSION}-1_amd64.deb" -O /tmp/fdb-clients.deb
+          printf '%s  %s\n' "$FDB_CLIENT_SHA256" /tmp/fdb-clients.deb | sha256sum -c -
           sudo dpkg -i /tmp/fdb-clients.deb
 
       - name: Install dependencies

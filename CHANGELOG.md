@@ -2,6 +2,12 @@
 
 ## [Unreleased]
 
+### Security
+- [#180] The three CI jobs now verify the FoundationDB client `.deb` against
+  the SHA-256 pinned in `.fdb-client.env` (single source next to
+  `.lint-tools.env`) before `dpkg -i`, and each install block starts with
+  `set -euo pipefail`. A wrong checksum aborts the job without installing.
+
 ### Fixed
 - [#200] `ComposeFdbPortSingleSourceTest` hides `.env.worktree` for the duration
   of its runs, so the host-cluster tests also pass inside a worktree created by
