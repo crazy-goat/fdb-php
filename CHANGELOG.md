@@ -21,6 +21,15 @@
   the unbounded `transact()` loop. A recovering cluster now fails the test
   fast with a clear message instead of hanging the suite; the healthy path
   is unchanged.
+- [#174] `BlobGranuleTest` cleanup hardening: `setUp()` clears leftover
+  blob-range metadata with system-immediate priority before the trait setUp
+  (whose normal-priority `clearAll()` would stall on a throttled cluster),
+  so an interrupted run recovers; cleanup failures are logged to STDERR and
+  the `\xff\x02/blobRange/` range is asserted empty after every clear. This
+  corrects the #160 entry: the clear removes the whole range, not only the
+  metadata the test creates (safe only on the dedicated compose cluster).
+  The blob manager vs blob workers wording is corrected in
+  `docs/blob-granules.md`.
 - [#171] The cluster wait loops and the `fdb-config` healthcheck now match the
   whole healthy sentence `The database is available.` including its trailing
   period (`grep -qxF`), so a degraded cluster ("available, but has issues")
