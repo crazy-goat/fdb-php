@@ -124,7 +124,7 @@ jobs:
         run: ./vendor/bin/phpunit --testsuite=Unit --testdox
 
   e2e-tests:
-    name: E2E Tests (5-node FDB cluster)
+    name: E2E Tests (6 FDB processes)
     needs: [changes, lint]
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -132,9 +132,9 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Start 5-node FDB cluster
+      - name: Start FDB cluster (6 processes)
         run: |
-          docker compose up -d fdb-coord-1 fdb-coord-2 fdb-coord-3 fdb-server-1 fdb-server-2 fdb-config
+          docker compose up -d fdb-coord-1 fdb-coord-2 fdb-coord-3 fdb-server-1 fdb-server-2 fdb-blob-worker fdb-config
           
           # Wait for cluster to be ready
           echo "Waiting for FDB cluster..."
@@ -209,6 +209,9 @@ jobs:
         env:
           FDB_CLUSTER_FILE: fdb.cluster
           FDB_REBOOT_TEST_IP: ${{ env.FDB_REBOOT_TEST_IP }}
+          # Host-side blob store path for the granule loader (#175); the
+          # bind mount writes the same files the containers use.
+          FDB_BLOBS_DIR: ${{ github.workspace }}/.fdb-blobs
         run: ./vendor/bin/phpunit --testsuite=Integration --testdox
 
       - name: Cleanup

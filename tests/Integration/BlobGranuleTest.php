@@ -209,7 +209,7 @@ final class BlobGranuleTest extends TestCase
     {
         $db = $this->getDatabase();
         $this->writeSampleData($db, 'bg_read_req', 20);
-        $this->blobbifyTrackedRange($db, 'bg_read_req:', 'bg_read_req;');
+        $this->blobbifyTrackedRangeBlocking($db, 'bg_read_req:', 'bg_read_req;');
 
         $tr = $db->createTransaction();
         try {
@@ -232,10 +232,21 @@ final class BlobGranuleTest extends TestCase
 
                 public function getLoad(int $loadId): string
                 {
+                    if (!isset($this->loads[$loadId])) {
+                        throw new \RuntimeException('Unknown blob granule load id ' . $loadId);
+                    }
                     [$filename, $offset, $length] = $this->loads[$loadId];
-                    $data = file_get_contents('/var/fdb/blobs/' . ltrim($filename, '/'), false, null, max(0, $offset), max(0, $length));
+                    if (str_contains($filename, '..') || str_contains($filename, '://')) {
+                        throw new \RuntimeException('Unsafe granule filename for load ' . $loadId . ': ' . $filename);
+                    }
+                    $root = getenv('FDB_BLOBS_DIR') ?: '/var/fdb/blobs';
+                    $path = rtrim($root, '/') . '/' . ltrim($filename, '/');
+                    $data = file_get_contents($path, false, null, max(0, $offset), max(0, $length));
+                    if ($data === false || strlen($data) !== max(0, $length)) {
+                        throw new \RuntimeException('Failed to read granule bytes for load ' . $loadId . ' from ' . $path);
+                    }
 
-                    return $data === false ? '' : $data;
+                    return $data;
                 }
 
                 public function freeLoad(int $loadId): void
@@ -263,7 +274,7 @@ final class BlobGranuleTest extends TestCase
     {
         $db = $this->getDatabase();
         $this->writeSampleData($db, 'bg_summary', 20);
-        $this->blobbifyTrackedRange($db, 'bg_summary:', 'bg_summary;');
+        $this->blobbifyTrackedRangeBlocking($db, 'bg_summary:', 'bg_summary;');
 
         $tr = $db->createTransaction();
         try {
@@ -307,6 +318,18 @@ final class BlobGranuleTest extends TestCase
     }
 
     /**
+     * Blocking variant for tests that assert on materialized granule data:
+     * returns only after the range is durably committed by a worker.
+     */
+    private function blobbifyTrackedRangeBlocking(Database $db, string $begin, string $end): void
+    {
+        $db->blobbifyRangeBlocking($begin, $end);
+        $this->blobRangeCleanups[] = static function () use ($db, $begin, $end): void {
+            $db->unblobbifyRange($begin, $end);
+        };
+    }
+
+    /**
      * Remove the inactive blob-range keys left by unblobbifyRange().
      *
      * unblobbifyRange() sets the range value to inactive but keeps the key in
@@ -334,13 +357,17 @@ final class BlobGranuleTest extends TestCase
     private function waitForBlobWorkers(): void
     {
         $clusterFile = getenv('FDB_CLUSTER_FILE') ?: '/etc/foundationdb/fdb.cluster';
-        for ($attempt = 0; $attempt < 30; $attempt++) {
-            $output = (string) shell_exec("fdbcli -C {$clusterFile} --exec 'status json' 2>/dev/null");
-            if (preg_match('/"blob_worker_missing"\s*:\s*false/', $output) === 1) {
+        $deadline = microtime(true) + 60;
+        do {
+            $output = shell_exec(sprintf(
+                "timeout 5 fdbcli -C %s --exec 'status json' 2>/dev/null",
+                escapeshellarg($clusterFile),
+            ));
+            if (is_string($output) && preg_match('/"blob_worker_missing"\s*:\s*false/', $output) === 1) {
                 return;
             }
             sleep(2);
-        }
+        } while (microtime(true) < $deadline);
         self::markTestSkipped('No blob worker recruited within 60s (status json still reports blob_worker_missing)');
     }
 

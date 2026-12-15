@@ -1,9 +1,9 @@
 # RebootWorkerTest asks a storage process to suspend, then exit, on purpose.
-# The five FDB services restart automatically so that a rebooted worker comes
+# The six FDB services restart automatically so that a rebooted worker comes
 # back and repeated test runs find a healthy cluster. `docker compose down`
 # still stops them, because the containers are stopped explicitly.
 #
-# Shared pieces of the five FDB services. The coordinator string appears only
+# Shared pieces of the six FDB services. The coordinator string appears only
 # once in this file (x-fdb-cluster-file); every service reads the same value.
 # The FDB port numbers live only in .env (FDB_*_CONTAINER_PORT): they feed
 # FDB_PORT, the port-mapping target and default, and the coordinator string.
@@ -21,7 +21,9 @@ x-fdb-healthcheck: &fdb-healthcheck
   timeout: 3s
   retries: 3
   start_period: 30s
-x-fdb-blobs-volume: &fdb-blobs-volume fdb-blobs:/var/fdb/blobs
+# Bind mount (not a named volume) so host-run integration tests in CI can
+# read granule files from ./.fdb-blobs via FDB_BLOBS_DIR (#175).
+x-fdb-blobs-volume: &fdb-blobs-volume ./.fdb-blobs:/var/fdb/blobs
 x-fdb-start-script-volume: &fdb-start-script-volume ./docker/fdb/start-fdb.sh:/usr/local/bin/start-fdb.sh:ro
 
 services:
@@ -269,7 +271,7 @@ services:
       - .:/app
       # Read-only so BlobGranuleLoader implementations in the integration
       # tests can serve granule file bytes (issue #175).
-      - fdb-blobs:/var/fdb/blobs:ro
+      - ./.fdb-blobs:/var/fdb/blobs:ro
     environment:
       FDB_CLUSTER_FILE: /app/fdb.cluster
       FDB_CLUSTER_FILE_CONTENTS: *fdb-cluster-file
@@ -297,4 +299,3 @@ volumes:
   fdb-server-1-data:
   fdb-server-2-data:
   fdb-blob-worker-data:
-  fdb-blobs:

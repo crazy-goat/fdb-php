@@ -124,6 +124,7 @@ final class ComposeFdbPortSingleSourceTest extends TestCase
         ['FDB_COORD_3_PORT', 'FDB_COORD_3_CONTAINER_PORT'],
         ['FDB_SERVER_1_PORT', 'FDB_SERVER_1_CONTAINER_PORT'],
         ['FDB_SERVER_2_PORT', 'FDB_SERVER_2_CONTAINER_PORT'],
+        ['FDB_BLOB_WORKER_PORT', 'FDB_BLOB_WORKER_CONTAINER_PORT'],
     ];
 
     #[Test]
